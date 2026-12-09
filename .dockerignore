@@ -2,9 +2,9 @@
 .venv
 **/__pycache__
 **/.pytest_cache
-thinker_labview/frontend/node_modules
-ubt_IL/dataset
-ubt_IL/model
-ubt_IL/output
-ubt_sim/shell/isaac-sim
+thinker_view/frontend/node_modules
+thinker_il/dataset
+thinker_il/model
+thinker_il/output
+thinker_sim/shell/isaac-sim
 certs

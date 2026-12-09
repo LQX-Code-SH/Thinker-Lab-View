@@ -1,8 +1,8 @@
-# Thinker-IL-LAB
+# Thinker-IL-LabView
 
-Thinker 机器人模仿学习工具链
+Thinker 机器人模仿学习与网页控制台工具链
 
-📖 在线文档站点：<https://lqx-code-sh.github.io/Thinker-IL-LAB/>
+📖 在线文档站点：<https://lqx-code-sh.github.io/Thinker-Lab-View/>
 
 ## 项目简介
 
@@ -17,14 +17,16 @@ Thinker 机器人模仿学习工具链
 | 🤖 真机部署       | 模型推理与真机控制部署                        | ✅ 已完成 |
 | 🤖 支持机型      | 天工行者无疆（Walker TienKung Pro） / Walker S2 EDU 探索者 | ✅ 已发布 |
 | 🤖 扩展机型      | 天工行者 Dex（Walker TienKung Dex，Inspire / BrainCo 手型） / Walker C1 EDU 共创者（Walker C1 EDU） | ✅ 已发布（仿真 + 真机，2026-11） |
-| 🎮 Thinker-IL-LabView | 面向四机型与模仿学习全流程的一站式网页控制台 | 🚧 骨架已就绪 |
+| 🎮 Thinker-IL-LabView | 面向四机型与模仿学习全流程的一站式网页控制台 | ✅ 核心阶段已完成（2026-12-09） |
 
 ## Thinker-IL-LabView 入口
 
-- [快速开始](docs/thinker_labview/quickstart.md)
-- [架构与 RME 集成边界](docs/thinker_labview/architecture.md)
-- [四机型支持矩阵](docs/thinker_labview/robot-matrix.md)
-- [控制台项目说明](thinker_labview/README.md)
+- [实施计划与进度](thinker_view/docs/implementation-plan.md)
+- [快速开始](thinker_view/docs/quickstart.md)
+- [架构与 RME 集成边界](thinker_view/docs/architecture.md)
+- [四机型支持矩阵](thinker_view/docs/robot-matrix.md)
+- [文档索引](thinker_view/docs/index.md)
+- [控制台项目说明](thinker_view/README.md)
 
 真机控制默认走 `ROBOT_TRANSPORT=rme`：LabView → RME station → bridge → dex_bridge → UDP；仿真短期保留 legacy ROS2-ZMQ。旧 Bridge2 链路仅在 `ROBOT_TRANSPORT=legacy_ros2` 时回滚启用。
 
@@ -34,43 +36,43 @@ Thinker 机器人模仿学习工具链
 
 | 天工行者无疆 | Walker S2 EDU 探索者 |
 |-------------|-----------|
-| <img src="ubt_sim/docs/assets/tienkung-pro仿真界面预览.png" alt="天工行者无疆仿真界面预览" width="460"> | <img src="ubt_sim/docs/assets/walker-s2仿真界面预览.png" alt="Walker S2 EDU 探索者 仿真界面预览" width="460"> |
+| <img src="thinker_sim/docs/assets/tienkung-pro仿真界面预览.png" alt="天工行者无疆仿真界面预览" width="460"> | <img src="thinker_sim/docs/assets/walker-s2仿真界面预览.png" alt="Walker S2 EDU 探索者 仿真界面预览" width="460"> |
 
 | 天工行者 Dex | Walker C1 EDU 共创者 |
 |-------------|-----------|
-| <img src="ubt_sim/docs/assets/TienKung_DEX.png" alt="天工行者 Dex 仿真界面预览" width="460"> | <img src="ubt_sim/docs/assets/walker_c1.png" alt="Walker C1 EDU 共创者 仿真界面预览" width="460"> |
+| <img src="thinker_sim/docs/assets/TienKung_DEX.png" alt="天工行者 Dex 仿真界面预览" width="460"> | <img src="thinker_sim/docs/assets/walker_c1.png" alt="Walker C1 EDU 共创者 仿真界面预览" width="460"> |
 
 ### 测试案例
 
 | 天工行者无疆 仿真 | 天工行者无疆 真机 |
 |---|---|
-| <video src="ubt_IL/docs/assets/tienkung仿真部署效果.mp4" controls muted width="460"></video> | <video src="ubt_IL/docs/assets/tienkung真机部署效果.mp4" controls muted width="460"></video> |
+| <video src="thinker_il/docs/assets/tienkung仿真部署效果.mp4" controls muted width="460"></video> | <video src="thinker_il/docs/assets/tienkung真机部署效果.mp4" controls muted width="460"></video> |
 
 | Walker S2 EDU 探索者 仿真 | Walker S2 EDU 探索者 真机 |
 |---|---|
-| <video src="ubt_IL/docs/assets/walker仿真部署效果.mp4" controls muted width="460"></video> | <video src="ubt_IL/docs/assets/walker真机部署效果.mp4" controls muted width="460"></video> |
+| <video src="thinker_il/docs/assets/walker仿真部署效果.mp4" controls muted width="460"></video> | <video src="thinker_il/docs/assets/walker真机部署效果.mp4" controls muted width="460"></video> |
 
 | 天工行者 Dex 仿真 | 天工行者 Dex 真机 |
 |---|---|
-| <video src="ubt_IL/docs/assets/tienkung_dex仿真部署效果.mov" controls muted width="460"></video> | <video src="ubt_IL/docs/assets/tienkung-dex真机部署效果.mp4" controls muted width="460"></video> |
+| <video src="thinker_il/docs/assets/tienkung_dex仿真部署效果.mov" controls muted width="460"></video> | <video src="thinker_il/docs/assets/tienkung-dex真机部署效果.mp4" controls muted width="460"></video> |
 
 | Walker C1 EDU 共创者 仿真 | Walker C1 EDU 共创者 真机 |
 |---|---|
-| <video src="ubt_IL/docs/assets/walker_c1仿真.mov" controls muted width="460"></video> | <video src="ubt_IL/docs/assets/walker-c1真机部署效果.mp4" controls muted width="460"></video> |
+| <video src="thinker_il/docs/assets/walker_c1仿真.mov" controls muted width="460"></video> | <video src="thinker_il/docs/assets/walker-c1真机部署效果.mp4" controls muted width="460"></video> |
 
 ## 整体架构
 
-仓库包含 `ubt_sim`（仿真平台）与 `ubt_IL`（模仿学习平台）两个子项目，关系与数据流：
+仓库包含 `thinker_sim`（仿真平台）与 `thinker_il`（模仿学习平台）两个子项目，关系与数据流：
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 ubt_IL 模仿学习平台                                      │
+│                                 thinker_il 模仿学习平台                                      │
 │                    数据转换 ──► 模型训练 ──► 离线评估 ─► 推理部署                           │
 └───────────▲───────────────┬───────────────────────────▲───────────────┬────────────────┘
             │               │④仿真部署                   │               │⑤真机部署
             │①数据采集       ▼ （ROS桥接）                │②真机采集       │（ROS桥接）
    ┌────────┴────────────────────────┐        ┌─────────┴───────────────▼───────────┐
-   │        ubt_sim 仿真平台         │        │          真机（四款机型）           │
+   │        thinker_sim 仿真平台         │        │          真机（四款机型）           │
    │       （Isaac Sim 容器）        │        │      ROS_DOMAIN_ID=0 直连网段       │
    └─────────────────────────────────┘        └─────────────────────────────────────┘
 ```
@@ -89,12 +91,12 @@ git config --global https.proxy http://127.0.0.1:7897
 export GIT_LFS_PROXY="http://127.0.0.1:7897"   # LFS 走代理
 
 # 1. 克隆仓库（先跳过 LFS 和子模块）
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/LQX-Code-SH/Thinker-IL-LAB.git
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/LQX-Code-SH/Thinker-Lab-View.git
 
 # 2. 拉取 LFS 大文件
 git lfs pull
 
-# 3. 初始化并拉取子模块（lerobot）
+# 3. 初始化并拉取子模块（lerobot 与 RobotMotion-Editor）
 git submodule update --init
 ```
 
@@ -110,28 +112,29 @@ git submodule update --init
 
 ## 快速开始
 
-本仓库分为机器人仿真平台与模仿学习平台两个子项目，涵盖机器人操作模仿学习全流程，具体使用流程请查看下列文档教程：
+本仓库包含 `thinker_il`（模仿学习）、`thinker_sim`（仿真）与 `thinker_view`（网页控制台）三个主要模块，涵盖机器人操作模仿学习与网页控制台全流程：
 
-- [ubt_sim 仿真平台使用说明](ubt_sim/README.md) - 机器人仿真平台（Isaac Sim）：仿真数据采集、ROS仿真验证、模仿学习仿真部署
-- [ubt_IL 模仿学习平台使用说明](ubt_IL/README.md) - 模仿学习平台（LeRobot）：数据转换、数据可视化、模型训练、离线评估、真机/仿真部署
+- [thinker_view 控制台项目说明](thinker_view/README.md) - 一站式网页控制台：工作台、数据集、训练、部署与设置
+- [thinker_sim 仿真平台使用说明](thinker_sim/README.md) - 机器人仿真平台（Isaac Sim）：仿真数据采集、ROS 仿真验证、模仿学习仿真部署
+- [thinker_il 模仿学习平台使用说明](thinker_il/README.md) - 模仿学习平台（LeRobot）：数据转换、数据可视化、模型训练、离线评估、真机/仿真部署
 
 ### 更多文档
 
 | 主题 | 文档 |
 |------|------|
-| 仿真快速上手（天工行者无疆） | [ubt_sim/docs/tienkung_pro/getting-started.md](ubt_sim/docs/tienkung_pro/getting-started.md) |
-| 仿真快速上手（Walker S2 EDU 探索者） | [ubt_sim/docs/walker_s2/getting-started.md](ubt_sim/docs/walker_s2/getting-started.md) |
-| 仿真快速上手（天工行者 Dex） | [ubt_sim/docs/tienkung_dex/getting-started.md](ubt_sim/docs/tienkung_dex/getting-started.md) |
-| 仿真快速上手（Walker C1 EDU 共创者） | [ubt_sim/docs/walker_c1/getting-started.md](ubt_sim/docs/walker_c1/getting-started.md) |
-| 训练部署快速上手（天工行者无疆） | [ubt_IL/docs/tienkung_pro/getting-started.md](ubt_IL/docs/tienkung_pro/getting-started.md) |
-| 训练部署快速上手（Walker S2 EDU 探索者） | [ubt_IL/docs/walker_s2/getting-started.md](ubt_IL/docs/walker_s2/getting-started.md) |
-| 训练部署快速上手（天工行者 Dex） | [ubt_IL/docs/tienkung_dex/getting-started.md](ubt_IL/docs/tienkung_dex/getting-started.md) |
-| 训练部署快速上手（Walker C1 EDU 共创者） | [ubt_IL/docs/walker_c1/getting-started.md](ubt_IL/docs/walker_c1/getting-started.md) |
-| 模仿学习仿真工作流 | [天工行者无疆](ubt_IL/docs/tienkung_pro/sim-workflow.md) / [Walker S2 EDU 探索者](ubt_IL/docs/walker_s2/sim-workflow.md) / [天工行者 Dex](ubt_IL/docs/tienkung_dex/sim-workflow.md) / [Walker C1 EDU 共创者](ubt_IL/docs/walker_c1/sim-workflow.md) |
-| 模仿学习真机工作流 | [天工行者无疆](ubt_IL/docs/tienkung_pro/real-workflow.md) / [Walker S2 EDU 探索者](ubt_IL/docs/walker_s2/real-workflow.md) / [天工行者 Dex](ubt_IL/docs/tienkung_dex/real-workflow.md) / [Walker C1 EDU 共创者](ubt_IL/docs/walker_c1/real-workflow.md) |
-| 常驻推理服务 | [Walker S2 EDU 探索者](ubt_IL/docs/walker_s2/inference-server.md) / [Walker C1 EDU 共创者](ubt_IL/docs/walker_c1/inference-server.md) |
-| 数据转换详细说明 | [ubt_IL/scripts/convert/README.md](ubt_IL/scripts/convert/README.md) |
-| ARM 板真机部署 | [天工行者无疆（Jetson Orin）](ubt_IL/scripts/deploy/tienkung_pro/arm_64/README.md) / [天工行者 Dex（Thor）](ubt_IL/scripts/deploy/tienkung_dex/arm_64/README.md) |
+| 仿真快速上手（天工行者无疆） | [thinker_sim/docs/tienkung_pro/getting-started.md](thinker_sim/docs/tienkung_pro/getting-started.md) |
+| 仿真快速上手（Walker S2 EDU 探索者） | [thinker_sim/docs/walker_s2/getting-started.md](thinker_sim/docs/walker_s2/getting-started.md) |
+| 仿真快速上手（天工行者 Dex） | [thinker_sim/docs/tienkung_dex/getting-started.md](thinker_sim/docs/tienkung_dex/getting-started.md) |
+| 仿真快速上手（Walker C1 EDU 共创者） | [thinker_sim/docs/walker_c1/getting-started.md](thinker_sim/docs/walker_c1/getting-started.md) |
+| 训练部署快速上手（天工行者无疆） | [thinker_il/docs/tienkung_pro/getting-started.md](thinker_il/docs/tienkung_pro/getting-started.md) |
+| 训练部署快速上手（Walker S2 EDU 探索者） | [thinker_il/docs/walker_s2/getting-started.md](thinker_il/docs/walker_s2/getting-started.md) |
+| 训练部署快速上手（天工行者 Dex） | [thinker_il/docs/tienkung_dex/getting-started.md](thinker_il/docs/tienkung_dex/getting-started.md) |
+| 训练部署快速上手（Walker C1 EDU 共创者） | [thinker_il/docs/walker_c1/getting-started.md](thinker_il/docs/walker_c1/getting-started.md) |
+| 模仿学习仿真工作流 | [天工行者无疆](thinker_il/docs/tienkung_pro/sim-workflow.md) / [Walker S2 EDU 探索者](thinker_il/docs/walker_s2/sim-workflow.md) / [天工行者 Dex](thinker_il/docs/tienkung_dex/sim-workflow.md) / [Walker C1 EDU 共创者](thinker_il/docs/walker_c1/sim-workflow.md) |
+| 模仿学习真机工作流 | [天工行者无疆](thinker_il/docs/tienkung_pro/real-workflow.md) / [Walker S2 EDU 探索者](thinker_il/docs/walker_s2/real-workflow.md) / [天工行者 Dex](thinker_il/docs/tienkung_dex/real-workflow.md) / [Walker C1 EDU 共创者](thinker_il/docs/walker_c1/real-workflow.md) |
+| 常驻推理服务 | [Walker S2 EDU 探索者](thinker_il/docs/walker_s2/inference-server.md) / [Walker C1 EDU 共创者](thinker_il/docs/walker_c1/inference-server.md) |
+| 数据转换详细说明 | [thinker_il/scripts/convert/README.md](thinker_il/scripts/convert/README.md) |
+| ARM 板真机部署 | [天工行者无疆（Jetson Orin）](thinker_il/scripts/deploy/tienkung_pro/arm_64/README.md) / [天工行者 Dex（Thor）](thinker_il/scripts/deploy/tienkung_dex/arm_64/README.md) |
 
 ## 致谢
 
@@ -149,4 +152,4 @@ git submodule update --init
 本仓库采用分层许可：
 
 - 除下述专有资产外，其余文件均以 [Apache-2.0](LICENSE) 许可发布；
-- 部分 UBTECH 专有资产（闭源 SDK 归档、预编译二进制、机器人 URDF/USD 模型及文档图片视频等）受 [UBTECH 专有资产许可](ubt_IL/docs/LICENSES/README.md)（`UBTECH-PROPRIETARY.txt`）约束，仅限在 GitHub 平台内有限使用，详情见 [License scope](ubt_IL/docs/LICENSES/README.md)。
+- 部分 UBTECH 专有资产（闭源 SDK 归档、预编译二进制、机器人 URDF/USD 模型及文档图片视频等）受 [UBTECH 专有资产许可](thinker_il/docs/LICENSES/README.md)（`UBTECH-PROPRIETARY.txt`）约束，仅限在 GitHub 平台内有限使用，详情见 [License scope](thinker_il/docs/LICENSES/README.md)。

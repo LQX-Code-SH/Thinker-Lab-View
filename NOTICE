@@ -1,4 +1,4 @@
-Thinker-IL-LAB
+Thinker-Lab-View
 Copyright 2026 UBTECH ROBOTICS CORP LTD
 
 This product includes software developed by the Isaac Lab Project Developers
@@ -12,8 +12,8 @@ PyTorch project (https://pytorch.org/) under the BSD-3-Clause license.
 
 This product includes LeRobot developed by The HuggingFace Inc. team
 (https://github.com/huggingface/lerobot) under the Apache License 2.0
-(git submodule ubt_IL/lerobot).
+(git submodule thinker_il/lerobot).
 
 UBTECH proprietary assets in this repository are distributed under the
-UBTECH Proprietary Asset License; see ubt_IL/docs/LICENSES/README.md for the
+UBTECH Proprietary Asset License; see thinker_il/docs/LICENSES/README.md for the
 full license scope.

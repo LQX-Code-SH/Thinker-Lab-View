@@ -1,7 +1,7 @@
-[submodule "ubt_IL/lerobot"]
-	path = ubt_IL/lerobot
+[submodule "thinker_il/lerobot"]
+	path = thinker_il/lerobot
 	url = https://github.com/LQX-Code-SH/lerobot.git
 	branch = tienkung-patches
-[submodule "third_party/RobotMotion-Editor"]
-	path = third_party/RobotMotion-Editor
+[submodule "thinker_view/RobotMotion-Editor"]
+	path = thinker_view/RobotMotion-Editor
 	url = https://github.com/LQX-Code-SH/RobotMotion-Editor.git

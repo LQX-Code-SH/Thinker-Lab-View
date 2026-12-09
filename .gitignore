@@ -15,7 +15,7 @@ build/
 .venv-dex/
 venv/
 env/
-!ubt_sim/source/ubt_sim/env/
+!thinker_sim/source/ubt_sim/env/
 
 # IDE
 .vscode/
@@ -40,64 +40,64 @@ Makefile
 
 # Environment files
 .env
-ubt_sim/shell/
-ubt_sim/ubt_sim.zip
-ubt_sim/dataset/*
-ubt_sim/dataset/
+thinker_sim/shell/
+thinker_sim/ubt_sim.zip
+thinker_sim/dataset/*
+thinker_sim/dataset/
 
-ubt_IL/.cache/
+thinker_il/.cache/
 
 # 运行产物：回放对比图、相机抓图等
-ubt_IL/logs/
+thinker_il/logs/
 
-# ===== ubt_IL 忽略规则 =====
-ubt_IL/.gitignore
+# ===== thinker_il 忽略规则 =====
+thinker_il/.gitignore
 
 # 数据集
-ubt_IL/dataset/
+thinker_il/dataset/
 
 # 模型权重与训练状态
-ubt_IL/model/
+thinker_il/model/
 
 # lerobot 已作为 submodule 管理，不需要忽略
-ubt_sim/docker/isaac_sim/.codegraph/
+thinker_sim/docker/isaac_sim/.codegraph/
 .codegraph/
-ubt_sim/dataset/
+thinker_sim/dataset/
 
 # CLAUDE.md（AI 辅助个人配置，不随仓库分发）
 CLAUDE.md
 
 # Walker ROS2/colcon generated artifacts
-ubt_IL/walker_s2/walker_sdk_ros2/build/
-ubt_IL/walker_s2/walker_sdk_ros2/install/
-ubt_IL/walker_s2/walker_sdk_ros2/log/
-ubt_IL/walker_s2/walker_sdk_ros2/robot_control/camera_frame_*.png
-ubt_IL/walker/walker_sdk_ros2/build/
-ubt_IL/walker/walker_sdk_ros2/install/
-ubt_IL/walker/walker_sdk_ros2/log/
+thinker_il/walker_s2/walker_sdk_ros2/build/
+thinker_il/walker_s2/walker_sdk_ros2/install/
+thinker_il/walker_s2/walker_sdk_ros2/log/
+thinker_il/walker_s2/walker_sdk_ros2/robot_control/camera_frame_*.png
+thinker_il/walker/walker_sdk_ros2/build/
+thinker_il/walker/walker_sdk_ros2/install/
+thinker_il/walker/walker_sdk_ros2/log/
 
 # Python cache under migrated plugins
-ubt_IL/walker_s2/**/__pycache__/
-ubt_IL/walker_s2/**/*.pyc
-ubt_IL/walker_s2/**/*.egg-info/
-ubt_sim/teleoperation/control/walker/camera_*.png
+thinker_il/walker_s2/**/__pycache__/
+thinker_il/walker_s2/**/*.pyc
+thinker_il/walker_s2/**/*.egg-info/
+thinker_sim/teleoperation/control/walker/camera_*.png
 .claude/plans/
-ubt_IL/output/
-ubt_IL/scripts/deploy/output/*
+thinker_il/output/
+thinker_il/scripts/deploy/output/*
 .codebuddy/*
-ubt_IL/scripts/eval/output/*
+thinker_il/scripts/eval/output/*
 certs/
 docs/*
-!docs/thinker_labview/
-!docs/thinker_labview/**
+!docs/thinker_view/
+!docs/thinker_view/**
 site/*
 mkdocs.yml
 
 # TienKung Dex：inspire / brainco USD 已入库；base 变体与转换元数据不入库
-ubt_sim/assets/robots/tienkung_dex/usd/tienkung_dex_base.usd
-ubt_sim/assets/robots/tienkung_dex/usd/configuration/tienkung_dex_base_*.usd
-ubt_sim/assets/robots/tienkung_dex/usd/config.yaml
-ubt_sim/assets/robots/tienkung_dex/usd/.asset_hash
+thinker_sim/assets/robots/tienkung_dex/usd/tienkung_dex_base.usd
+thinker_sim/assets/robots/tienkung_dex/usd/configuration/tienkung_dex_base_*.usd
+thinker_sim/assets/robots/tienkung_dex/usd/config.yaml
+thinker_sim/assets/robots/tienkung_dex/usd/.asset_hash
 
 # 调试图/深度落盘（camera_snapshot.py 等脚本的输出目录）
-ubt_sim/teleoperation/control/tienkung_dex/camera_frames/
+thinker_sim/teleoperation/control/tienkung_dex/camera_frames/
