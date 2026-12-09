@@ -4,6 +4,7 @@
 
 ## 文档索引
 
+- [实施计划](implementation-plan.md)：目标、架构、模块实现、todo 完成状态与验收记录。
 - [快速开始](quickstart.md)：Compose 启动、profiles、设备映射与常见问题。
 - [四机型支持矩阵](robot-matrix.md)：profile、joint_map、手型、成熟度与已知限制。
 - [架构与 RME 集成边界](../../thinker_labview/docs/architecture.md)：数据流、RME 边界与接口版本。
