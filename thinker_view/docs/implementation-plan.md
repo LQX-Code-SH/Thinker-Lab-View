@@ -99,7 +99,7 @@
 | 10 | 仿真 RME bridge（Dex）实现与容器化 | 完成 |
 | 11 | 容器化端到端联调（设备发现/控制/录制/训练） | 完成 |
 | 12 | 训练→部署闭环（checkpoint rollout） | 完成 |
-| 13 | 扩展仿真 bridge 到 Walker S2 | 待做 |
+| 13 | 扩展仿真 bridge 到 Walker S2 | 完成（17D body + gripper） |
 | 14 | HTTPS/WSS 彻底改造（RME 前端 ws→wss） | 待评估（需改 RME 构建产物） |
 | 15 | 真机端到端联调（设备就位后） | 待做 |
 
@@ -117,12 +117,13 @@
 - 训练→部署闭环：ACT checkpoint 经 `/api/v1/inference/start` 在仿真执行 5 秒/10fps，`RmeRobotDevice` 与 Bridge2 正常，策略动作下发及回位均完成；`scripts/deploy/common/rollout_smoke.sh` 冒烟 PASS
 - 南向统一基础：`RobotTransport` 协议与 `StationTransport` 已抽象，`rme_bridge.py` 实现 ZMQ 5559/5560 ↔ station WS 双向转发，rollout 与 RME 共用 station 北向；`joint_map` 将 LeRobot 关节名转为 RME SDK 名，状态回读不再超时
 - `robot_bridge_rme/tests/test_transport.py`：6 项协议、映射、工厂与设备别名单测通过；`station` / `isaac` / `ros2` 三种 transport 均可由 `make_transport()` 构造，rollout 冒烟在工厂化后再次 PASS
+- Walker S2 仿真 bridge 基础接入：`joint_map_walker_s2.yaml` 覆盖 17D body 与 gripper 命令格式，`start_sim.sh`/`start_rme_bridge.sh` 增加 S2 分支；S2 dry-run 就绪，Dex rollout 回归 PASS；31D V4 手指仍待仿真侧扩展
 - 静态复查：LFS 无待推送对象、子模块干净、Markdown 本地链接 0 断链、`git diff --check` 通过
 
 ## 7. 后续计划
 
 1. **南向执行层统一（具体 transport 已实现）**：`station` / `isaac` / `ros2` 三种 transport 与设备别名已落地，默认 `station` 已在仿真 rollout 验证；后续把 `isaac`/`ros2` 接入各自 bridge 主循环，并在真机与 Walker S2 上验证
-2. **扩展 S2 仿真 bridge**：新增 `joint_map_walker_s2.yaml`，适配 31 维关节与 5655-5658 端口
+2. **S2 31D V4 手仿真**：17D body + gripper 已接入，后续扩展 S2 仿真 USD/action_process 以支持 V4 手指并验证 31D rollout
 3. **wss 改造**：与"不修改 RME 源码"约束冲突，需决策是否接受改构建产物
 4. **真机联调**：按 S2 → Dex → C1 → Pro 成熟度推进
 

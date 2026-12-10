@@ -39,6 +39,21 @@ def grouped_action_to_rme(
     - `right_arm` → `joint_targets`（SDK 关节名 → rad）
     - `right_hand` → `hand_targets`（BrainCo 通道码）
     """
+    robot_type = str(config.get("robot_type") or config.get("robot_model") or "")
+    if robot_type == "walker_s2":
+        values: list[float] = []
+        body = action.get("body")
+        if isinstance(body, dict):
+            values.extend(float(body.get(name, 0.0)) for name in joint_names)
+        elif isinstance(body, list):
+            values.extend(float(value) for value in body)
+        else:
+            for key in ("right_arm", "left_arm", "head", "waist", "right_hand", "left_hand"):
+                values.extend(float(value) for value in (action.get(key) or []))
+        if len(values) < len(joint_names):
+            values.extend([0.0] * (len(joint_names) - len(values)))
+        return [action_to_rme(values[: len(joint_names)], joint_names)]
+
     arm_count = len(config.get("right_arm_motor_ids") or [])
     hand_count = len(config.get("right_hand_action_joints") or [])
     if arm_count <= 0:

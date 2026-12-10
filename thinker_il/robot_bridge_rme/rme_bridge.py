@@ -19,6 +19,7 @@ PROFILES = {
     "tienkung_dex": 13,
     "tienkung": 13,
     "walker": 31,
+    "walker_s2": 31,
     "walker_c1": 26,
 }
 
@@ -49,11 +50,12 @@ def joint_names(config: dict[str, Any], action_dim: int) -> list[str]:
     return [f"joint_{index}" for index in range(action_dim)]
 
 
-def sdk_joint_names(names: list[str]) -> list[str]:
+def sdk_joint_names(names: list[str], robot_type: str = "tienkung_dex") -> list[str]:
     """把 LeRobot 的仿真关节名（含 .pos）转成 RME SDK 关节名。"""
-    map_path = Path("/thinker_il/joint_map_tienkung_dex.yaml")
+    map_name = "joint_map_walker_s2.yaml" if robot_type == "walker_s2" else "joint_map_tienkung_dex.yaml"
+    map_path = Path("/thinker_il") / map_name
     if not map_path.exists():
-        map_path = Path(__file__).with_name("joint_map_tienkung_dex.yaml")
+        map_path = Path(__file__).with_name(map_name)
     if not map_path.exists():
         return names
     import yaml
@@ -127,7 +129,7 @@ async def run(config: dict[str, Any]) -> int:
 
     robot_type = str(config.get("robot_type") or config.get("robot_model") or "tienkung_dex")
     dimension = PROFILES.get(robot_type, 13)
-    names = sdk_joint_names(joint_names(config, dimension))
+    names = sdk_joint_names(joint_names(config, dimension), robot_type)
     device = str(os.environ.get("RME_DEVICE_ID") or config.get("device_id") or config.get("robot_id") or "tienkung_dex")
     transport = make_transport(
         os.environ.get("ROBOT_TRANSPORT", "station"),

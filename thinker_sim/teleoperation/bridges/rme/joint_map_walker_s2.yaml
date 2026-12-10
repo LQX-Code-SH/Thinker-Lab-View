@@ -1,0 +1,44 @@
+# Walker S2: RME SDK 名 -> 仿真 body 关节名
+# 首期只开放 17D body（腿锁定），手型按夹爪处理；31D V4 手指需要扩展仿真 USD/action_process。
+joint_targets:
+  L_elbow_roll_joint: L_elbow_roll_joint
+  L_elbow_yaw_joint: L_elbow_yaw_joint
+  L_shoulder_pitch_joint: L_shoulder_pitch_joint
+  L_shoulder_roll_joint: L_shoulder_roll_joint
+  L_shoulder_yaw_joint: L_shoulder_yaw_joint
+  L_wrist_pitch_joint: L_wrist_pitch_joint
+  L_wrist_roll_joint: L_wrist_roll_joint
+  R_elbow_roll_joint: R_elbow_roll_joint
+  R_elbow_yaw_joint: R_elbow_yaw_joint
+  R_shoulder_pitch_joint: R_shoulder_pitch_joint
+  R_shoulder_roll_joint: R_shoulder_roll_joint
+  R_shoulder_yaw_joint: R_shoulder_yaw_joint
+  R_wrist_pitch_joint: R_wrist_pitch_joint
+  R_wrist_roll_joint: R_wrist_roll_joint
+  head_pitch_joint: head_pitch_joint
+  head_yaw_joint: head_yaw_joint
+  waist_yaw_joint: waist_yaw_joint
+
+state_to_sdk:
+  L_elbow_roll_joint: L_elbow_roll_joint
+  L_elbow_yaw_joint: L_elbow_yaw_joint
+  L_shoulder_pitch_joint: L_shoulder_pitch_joint
+  L_shoulder_roll_joint: L_shoulder_roll_joint
+  L_shoulder_yaw_joint: L_shoulder_yaw_joint
+  L_wrist_pitch_joint: L_wrist_pitch_joint
+  L_wrist_roll_joint: L_wrist_roll_joint
+  R_elbow_roll_joint: R_elbow_roll_joint
+  R_elbow_yaw_joint: R_elbow_yaw_joint
+  R_shoulder_pitch_joint: R_shoulder_pitch_joint
+  R_shoulder_roll_joint: R_shoulder_roll_joint
+  R_shoulder_yaw_joint: R_shoulder_yaw_joint
+  R_wrist_pitch_joint: R_wrist_pitch_joint
+  R_wrist_roll_joint: R_wrist_roll_joint
+  head_pitch_joint: head_pitch_joint
+  head_yaw_joint: head_yaw_joint
+  waist_yaw_joint: waist_yaw_joint
+
+controllable_groups: [arm, head, waist]
+command_format: walker_s2
+hand_type: gripper
+camera_names: []

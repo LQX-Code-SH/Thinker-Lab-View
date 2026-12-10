@@ -73,6 +73,22 @@ if [ "${UBT_SIM_TRANSPORT:-legacy_ros2}" = "rme" ] && [ "$ROBOT" = "tienkung_dex
     BRIDGE_PID=$!
     echo "[INFO] RME sim bridge started (PID=$BRIDGE_PID, ports 8081/8082/8083/45678)"
     sleep 2
+elif [ "${UBT_SIM_TRANSPORT:-legacy_ros2}" = "rme" ] && [ "$ROBOT" = "walker_s2" ]; then
+    RME_CFG="${UBT_SIM_RME_JOINT_MAP:-$PROJECT_DIR/teleoperation/bridges/rme/joint_map_walker_s2.yaml}"
+    S2_CFG="${UBT_SIM_WALKER_S2_BRIDGE_CONFIG:-$PROJECT_DIR/teleoperation/bridges/walker_s2/walker_s2_bridge_config.yaml}"
+    echo "[INFO] Starting Walker S2 RME-compatible bridge (17D body, gripper-only)"
+    /usr/bin/python3 "$PROJECT_DIR/teleoperation/bridges/rme/rme_sim_bridge.py" \
+        --config "$S2_CFG" --joint-map "$RME_CFG" \
+        --model walker_s2 --device-id sim-walker-s2 \
+        --name "Walker S2 (Simulation)" --display-name "Walker S2 仿真" \
+        --variant gripper --hand-type gripper --command-format walker_s2 \
+        --robot-id walker_s2 \
+        --labview-api "${LABVIEW_API_URL:-http://127.0.0.1/api/v1}" \
+        --beacon-target-port "${RME_SIM_BEACON_TARGET:-45679}" \
+        --host "${RME_SIM_HOST:-127.0.0.1}" &
+    BRIDGE_PID=$!
+    echo "[INFO] RME sim bridge started (PID=$BRIDGE_PID, robot=walker_s2, ports 8081/8082/8083/45678)"
+    sleep 2
 elif [ -z "${UBT_SIM_NO_BRIDGE:-}" ]; then
     if [ -f /opt/ros/humble/setup.bash ]; then
         # ROS 2 setup.bash references unset vars (AMENT_TRACE_SETUP_FILES);

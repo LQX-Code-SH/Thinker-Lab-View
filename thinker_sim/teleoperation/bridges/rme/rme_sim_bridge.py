@@ -27,14 +27,18 @@ from typing import Any
 
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control" / "tienkung_dex"))
-from constants import (  # noqa: E402
-    hand_channel_joints,
-    hand_code_to_rad,
-    normalize_joint_name,
-)
-
 PROTOCOL_VERSION = 1
+
+
+def _dex_constants() -> tuple[Any, Any, Any]:
+    """仅在 Dex 手型路径加载 Dex 常量，避免绑定 S2 机型。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control" / "tienkung_dex"))
+    from constants import (  # noqa: E402
+        hand_channel_joints,
+        hand_code_to_rad,
+        normalize_joint_name,
+    )
+    return hand_channel_joints, hand_code_to_rad, normalize_joint_name
 CONTROL_TYPES = {
     "set_mode", "enable", "disable", "joint_targets", "play_trajectory",
     "stop", "hand_targets", "hand_clear_error", "set_home", "estop",
@@ -105,6 +109,11 @@ class RmeSimBridge:
         self.last_camera: bytes | None = None
         self.clients: dict[str, set[Any]] = {"control": set(), "status": set(), "camera": set()}
         self.variant = args.variant
+        self.command_format = str(
+            args.command_format or self.joint_map.get("command_format") or "dex"
+        )
+        self.hand_type = str(args.hand_type or self.joint_map.get("hand_type") or self.variant)
+        self.camera_names = list(self.joint_map.get("camera_names") or [])
         self.cmd_socket = None
         self.status_socket = None
         self.camera_socket = None
@@ -158,10 +167,15 @@ class RmeSimBridge:
 
     def _update_status(self, status: dict[str, Any]) -> None:
         self.last_status = status
-        names = status.get("joint_names") or []
-        positions = status.get("joint_pos") or []
-        velocities = status.get("joint_vel") or []
         reverse = self.joint_map.get("state_to_sdk") or {}
+        if self.command_format == "walker_s2" and status.get("sdk_body_joint_names"):
+            names = status.get("sdk_body_joint_names") or []
+            positions = status.get("sdk_body_pos") or []
+            velocities = status.get("sdk_body_vel") or []
+        else:
+            names = status.get("joint_names") or []
+            positions = status.get("joint_pos") or []
+            velocities = status.get("joint_vel") or []
         states: dict[str, dict[str, float]] = {}
         for index, sim_name in enumerate(names):
             sdk_name = reverse.get(sim_name)
@@ -184,7 +198,7 @@ class RmeSimBridge:
             "ips": ["127.0.0.1"] if self.args.host == "127.0.0.1" else local_ips(),
             "wsPort": self.args.ws_port, "statusPort": self.args.status_port,
             "cameraPort": self.args.camera_port, "beaconPort": self.args.beacon_port,
-            "state": "ready" if self.enabled else "idle", "hands": self.variant,
+            "state": "ready" if self.enabled else "idle", "hands": self.hand_type,
             "t": int(time.time() * 1000),
         })
 
@@ -201,15 +215,23 @@ class RmeSimBridge:
             "id": self.args.device_id, "name": self.args.name,
             "model": self.args.model, "vendor": "UBTECH",
             "displayName": self.args.display_name, "adapter": "sim-rme-bridge",
-            "capabilities": {"jointTargets": True, "handTargets": True, "trajectory": False,
-                             "camera": True, "developerMode": False},
+            "capabilities": {
+                "jointTargets": True,
+                "handTargets": self.command_format == "dex" and self.hand_type not in ("none", "gripper"),
+                "trajectory": False,
+                "camera": bool(self.camera_names) or self.command_format == "dex",
+                "developerMode": False,
+            },
             "channel": channel, "wsPort": self.args.ws_port,
             "statusPort": self.args.status_port, "cameraPort": self.args.camera_port,
             "beaconPort": self.args.beacon_port, "joints": joints,
             "controllableGroups": self.joint_map.get("controllable_groups") or ["arm", "head", "waist"],
             "legLocked": True, "legControl": False, "homePose": {},
-            "releaseAfterS": 0, "hands": {"vendor": self.variant, "sides": {}},
-            "cameras": [{"name": "head", "format": "jpeg"}],
+            "releaseAfterS": 0, "hands": {"vendor": self.hand_type, "sides": {}},
+            "cameras": (
+                [{"name": name, "format": "jpeg"} for name in self.camera_names]
+                if self.camera_names else []
+            ),
             "developerMode": {"supported": False},
             "uptimeMs": int((time.time() - self.started_at) * 1000),
         }
@@ -275,10 +297,20 @@ class RmeSimBridge:
         if not sim_targets:
             return self._ack(msg, False, reason="没有可映射的关节目标")
         if self.cmd_socket is not None:
-            self.cmd_socket.send_json(sim_targets)
+            if self.command_format == "walker_s2":
+                payload: dict[str, Any] = {"body": sim_targets}
+                for key in ("left_hand", "right_hand", "left_grip", "right_grip"):
+                    if key in msg:
+                        payload[key] = msg[key]
+                self.cmd_socket.send_json(payload)
+            else:
+                self.cmd_socket.send_json(sim_targets)
         return self._ack(msg, True, sent=len(sim_targets))
 
     def _send_hand_targets(self, msg: dict[str, Any]) -> dict[str, Any]:
+        if self.command_format != "dex":
+            return self._ack(msg, False, reason=f"{self.command_format} 暂不支持 hand_targets")
+        hand_channel_joints, hand_code_to_rad, _ = _dex_constants()
         targets = msg.get("targets") or {}
         side = str(msg.get("side") or "right")
         channels = targets.get(side) if isinstance(targets, dict) else targets
@@ -430,7 +462,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device-id", default="sim-tienkung-dex")
     parser.add_argument("--name", default="TienKung Dex (Simulation)")
     parser.add_argument("--display-name", default="TienKung Dex 仿真")
-    parser.add_argument("--variant", default="brainco", choices=["brainco", "inspire"])
+    parser.add_argument("--variant", default="brainco",
+                        choices=["brainco", "inspire", "v3", "v4", "v4_7dof", "gripper", "none"])
+    parser.add_argument("--hand-type", default=None,
+                        help="RME 声明的手型；默认取 joint_map.hand_type 或 --variant")
+    parser.add_argument("--command-format", default=None,
+                        choices=["dex", "walker_s2"],
+                        help="底层 ZMQ 命令格式；默认取 joint_map.command_format")
     parser.add_argument("--robot-id", default="tienkung_dex")
     parser.add_argument("--labview-api", default=os.environ.get("LABVIEW_API_URL", "http://127.0.0.1:8000/api/v1"))
     parser.add_argument("--no-gate", action="store_true", help="仅 dry-run 使用，禁用租约校验")
