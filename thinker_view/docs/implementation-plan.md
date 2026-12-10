@@ -115,12 +115,13 @@
 - 2026-12-10 全量回归：`thinker-lab`/`thinker-train`/`thinker-sim` 三镜像重建成功，apt/apk/npm/pip 均走国内镜像；前端 `npm ci && npm run build` 通过
 - 回归修复：`ws`/`ssh2` bridge 依赖、Pillow、uvloop 子进程参数、docker CLI、JPEG 12 字节头剥离、`joint_config`/相机参数传递
 - 训练→部署闭环：ACT checkpoint 经 `/api/v1/inference/start` 在仿真执行 5 秒/10fps，`RmeRobotDevice` 与 Bridge2 正常，策略动作下发及回位均完成；`scripts/deploy/common/rollout_smoke.sh` 冒烟 PASS
-- 南向统一基础：`rme_bridge.py` 实现 ZMQ 5559/5560 ↔ station WS 双向转发，rollout 与 RME 共用 station 北向；`joint_map` 将 LeRobot 关节名转为 RME SDK 名，状态回读不再超时
+- 南向统一基础：`RobotTransport` 协议与 `StationTransport` 已抽象，`rme_bridge.py` 实现 ZMQ 5559/5560 ↔ station WS 双向转发，rollout 与 RME 共用 station 北向；`joint_map` 将 LeRobot 关节名转为 RME SDK 名，状态回读不再超时
+- `robot_bridge_rme/tests/test_transport.py`：3 项协议与映射单测通过；rollout 冒烟在抽象化后再次 PASS
 - 静态复查：LFS 无待推送对象、子模块干净、Markdown 本地链接 0 断链、`git diff --check` 通过
 
 ## 7. 后续计划
 
-1. **南向执行层统一（基础已落地）**：station 北向已统一，`rme_bridge` 使 rollout 与 RME 共用 station；后续抽象 `RobotTransport`，把真机 ROS2 Bridge2 与仿真 Isaac ZMQ 进一步统一到同一接口，并扩展到多机型
+1. **南向执行层统一（协议已抽象）**：`RobotTransport` 与 `StationTransport` 已落地，rollout 与 RME 共用 station 北向；后续把真机 ROS2 Bridge2 与仿真 Isaac ZMQ 实现为同一协议的具体 transport，并扩展到多机型
 2. **扩展 S2 仿真 bridge**：新增 `joint_map_walker_s2.yaml`，适配 31 维关节与 5655-5658 端口
 3. **wss 改造**：与"不修改 RME 源码"约束冲突，需决策是否接受改构建产物
 4. **真机联调**：按 S2 → Dex → C1 → Pro 成熟度推进

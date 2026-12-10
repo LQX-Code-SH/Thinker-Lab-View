@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from command_map import action_to_rme, estop_to_rme, grouped_action_to_rme
+from command_map import action_to_rme, grouped_action_to_rme
 from state_map import rme_to_state
+from transport import StationTransport
 
 PROFILES = {
     "tienkung_dex": 13,
@@ -65,11 +66,6 @@ def sdk_joint_names(names: list[str]) -> list[str]:
     return converted
 
 
-def station_url(station: str, device: str, channel: str) -> str:
-    base = station.replace("http://", "ws://").replace("https://", "wss://")
-    return f"{base}/ws?device={device}&channel={channel}"
-
-
 async def dry_run(config: dict[str, Any]) -> int:
     robot_type = str(config.get("robot_type") or config.get("robot_model") or "tienkung_dex")
     dimension = PROFILES.get(robot_type, 13)
@@ -93,28 +89,21 @@ async def dry_run(config: dict[str, Any]) -> int:
     return 0
 
 
-async def _forward_actions(cmd_socket: Any, control_ws: Any, config: dict[str, Any], names: list[str]) -> None:
+async def _forward_actions(cmd_socket: Any, transport: Any, config: dict[str, Any], names: list[str]) -> None:
     while True:
         action = await cmd_socket.recv_json()
         if not isinstance(action, dict):
             continue
         for message in grouped_action_to_rme(action, config, names):
-            await control_ws.send(json.dumps(message))
+            await transport.send(message)
 
 
-async def _forward_status(status_ws: Any, status_socket: Any, config: dict[str, Any], names: list[str]) -> None:
+async def _forward_status(transport: Any, status_socket: Any, config: dict[str, Any], names: list[str]) -> None:
     arm_count = len(config.get("right_arm_motor_ids") or [])
     hand_count = len(config.get("right_hand_action_joints") or [])
     if arm_count <= 0:
         arm_count = len(names) - hand_count
-    while True:
-        raw = await status_ws.recv()
-        try:
-            frame = json.loads(raw)
-        except (TypeError, ValueError):
-            continue
-        if not isinstance(frame, dict) or frame.get("type") != "status":
-            continue
+    async for frame in transport.statuses():
         flat = rme_to_state(frame, names)
         if len(flat) < len(names):
             continue
@@ -127,18 +116,9 @@ async def _forward_status(status_ws: Any, status_socket: Any, config: dict[str, 
         await status_socket.send_json(grouped)
 
 
-async def _drain(ws: Any) -> None:
-    try:
-        async for _ in ws:
-            pass
-    except Exception:
-        return
-
-
 async def run(config: dict[str, Any]) -> int:
     """真实链路：ZMQ action 经 station 下发，station status 回写 ZMQ。"""
     try:
-        import websockets
         import zmq
         import zmq.asyncio
     except ImportError as exc:
@@ -150,8 +130,7 @@ async def run(config: dict[str, Any]) -> int:
     names = sdk_joint_names(joint_names(config, dimension))
     device = str(os.environ.get("RME_DEVICE_ID") or config.get("device_id") or config.get("robot_id") or "tienkung_dex")
     station = os.environ.get("RME_STATION_URL", "http://127.0.0.1:8090")
-    control_url = station_url(station, device, "control")
-    status_url = station_url(station, device, "status")
+    transport = StationTransport(station, device)
 
     context = zmq.asyncio.Context()
     cmd_socket = context.socket(zmq.SUB)
@@ -161,18 +140,17 @@ async def run(config: dict[str, Any]) -> int:
     status_socket.bind(f"tcp://*:{config.get('zmq_status_port', 5560)}")
 
     try:
-        async with websockets.connect(control_url, open_timeout=5) as control_ws, \
-                   websockets.connect(status_url, open_timeout=5) as status_ws:
-            print(f"RME shim 已连接 station: device={device}, control={control_url}", file=sys.stderr)
-            await asyncio.gather(
-                _forward_actions(cmd_socket, control_ws, config, names),
-                _forward_status(status_ws, status_socket, config, names),
-                _drain(control_ws),
-            )
+        await transport.connect()
+        print(f"RME shim 已连接 station: device={device}, station={station}", file=sys.stderr)
+        await asyncio.gather(
+            _forward_actions(cmd_socket, transport, config, names),
+            _forward_status(transport, status_socket, config, names),
+        )
     except OSError as exc:
         print(f"RME station 连接失败: {exc}", file=sys.stderr)
         return 3
     finally:
+        await transport.close()
         cmd_socket.close(linger=0)
         status_socket.close(linger=0)
         context.term()
