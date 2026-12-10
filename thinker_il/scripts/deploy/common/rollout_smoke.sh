@@ -7,6 +7,7 @@ POLICY_REF="${POLICY_REF:-/thinker_il/dataset/regression_rollout_src/checkpoints
 DURATION_SEC="${DURATION_SEC:-5}"
 FPS="${FPS:-10}"
 CAMERA_PORT="${CAMERA_PORT:-5758}"
+DEVICE_ID="${DEVICE_ID:-sim-tienkung-dex}"
 OWNER="${OWNER:-rollout-smoke}"
 TIMEOUT_SEC="${TIMEOUT_SEC:-180}"
 
@@ -28,7 +29,7 @@ api -X POST "$LABVIEW_API/rme/lease/acquire" \
 echo "[rollout-smoke] start rollout: policy=$POLICY_REF duration=${DURATION_SEC}s fps=$FPS camera=$CAMERA_PORT"
 RUNTIME_ID=$(api -X POST "$LABVIEW_API/inference/start" \
   -H 'Content-Type: application/json' \
-  -d "{\"robot_id\":\"$ROBOT_ID\",\"policy_ref\":\"$POLICY_REF\",\"mode\":\"rollout\",\"duration_sec\":$DURATION_SEC,\"fps\":$FPS,\"camera_port\":$CAMERA_PORT}" \
+  -d "{\"robot_id\":\"$ROBOT_ID\",\"policy_ref\":\"$POLICY_REF\",\"mode\":\"rollout\",\"duration_sec\":$DURATION_SEC,\"fps\":$FPS,\"camera_port\":$CAMERA_PORT,\"device_id\":\"$DEVICE_ID\"}" \
   | json_field runtime_id)
 
 if [[ -z "$RUNTIME_ID" ]]; then

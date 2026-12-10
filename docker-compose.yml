@@ -44,6 +44,8 @@ services:
       - ${LABVIEW_OUTPUT_DIR:-./thinker_il/output}:/thinker_il/output
       - ${LABVIEW_MODEL_DIR:-./thinker_il/model}:/thinker_il/model
       - ./thinker_il/lerobot:/thinker_il/lerobot
+      - ./thinker_il/robot_bridge_rme:/thinker_il/robot_bridge_rme:ro
+      - ./thinker_sim/teleoperation/bridges/rme/joint_map_tienkung_dex.yaml:/thinker_il/joint_map_tienkung_dex.yaml:ro
       - ./thinker_il/scripts:/thinker_il/scripts:ro
       - ./thinker_il/tienkung_dex:/thinker_il/tienkung_dex
       - ./thinker_il/walker_s2:/thinker_il/walker_s2

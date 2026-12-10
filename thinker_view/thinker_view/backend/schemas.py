@@ -138,6 +138,7 @@ class DeployRequest(BaseModel):
     duration_sec: int | None = None
     fps: int | None = None
     camera_port: int = 5558
+    device_id: str = "tienkung_dex"
 
 
 class RuntimeStatus(BaseModel):

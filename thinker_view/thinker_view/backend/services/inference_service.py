@@ -47,6 +47,7 @@ class InferenceService:
             argv = [
                 "docker", "exec", "-i",
                 "-e", f"CAMERA_PORT={request.camera_port}",
+                "-e", f"RME_DEVICE_ID={request.device_id}",
                 settings.train_container, *argv,
             ]
 

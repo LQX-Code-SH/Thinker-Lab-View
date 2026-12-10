@@ -313,6 +313,8 @@ class TienKungDexRobotConfig(RobotConfig):
         This method produces a JSON-serializable dict passed via --config CLI arg.
         """
         return {
+            "all_joints": list(self.all_joints),
+            "device_id": os.environ.get("RME_DEVICE_ID", "tienkung_dex"),
             "zmq_cmd_port": self.zmq_cmd_port,
             "zmq_status_port": self.zmq_status_port,
             "ros_namespace": self.ros_namespace,
