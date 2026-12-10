@@ -34,19 +34,21 @@ services:
       dockerfile: docker/Dockerfile
     image: thinker-train:latest
     container_name: thinker-train
-    entrypoint: []
     command: ["sleep", "infinity"]
+    environment:
+      UV_DEFAULT_INDEX: https://pypi.tuna.tsinghua.edu.cn/simple
+      UV_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+    network_mode: host
     volumes:
       - ${LABVIEW_DATA_DIR:-./thinker_il/dataset}:/thinker_il/dataset
       - ${LABVIEW_OUTPUT_DIR:-./thinker_il/output}:/thinker_il/output
       - ${LABVIEW_MODEL_DIR:-./thinker_il/model}:/thinker_il/model
+      - ./thinker_il/lerobot:/thinker_il/lerobot
       - ./thinker_il/scripts:/thinker_il/scripts:ro
-      - ./thinker_il/tienkung_dex:/thinker_il/tienkung_dex:ro
-      - ./thinker_il/walker_s2:/thinker_il/walker_s2:ro
-      - ./thinker_il/walker_c1:/thinker_il/walker_c1:ro
-      - ./thinker_il/tienkung_pro:/thinker_il/tienkung_pro:ro
-    networks:
-      - thinker
+      - ./thinker_il/tienkung_dex:/thinker_il/tienkung_dex
+      - ./thinker_il/walker_s2:/thinker_il/walker_s2
+      - ./thinker_il/walker_c1:/thinker_il/walker_c1
+      - ./thinker_il/tienkung_pro:/thinker_il/tienkung_pro
     deploy:
       resources:
         reservations:

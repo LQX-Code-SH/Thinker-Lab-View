@@ -1,6 +1,6 @@
 # Thinker-IL-LabView 实施计划
 
-> 状态：核心阶段已完成（截至 2026-12-09）
+> 状态：核心阶段与训练→部署闭环已完成（截至 2026-12-10）
 > 分支：`Thinker_IL_LabView`
 > 仓库：`/home/qingxiangliu/work/Thinker-Lab-View`（独立项目）
 
@@ -98,12 +98,12 @@
 | 9 | 按真实 RME 源码对账协议并修正 | 完成 |
 | 10 | 仿真 RME bridge（Dex）实现与容器化 | 完成 |
 | 11 | 容器化端到端联调（设备发现/控制/录制/训练） | 完成 |
-| 12 | 训练→部署闭环（checkpoint rollout） | 待做 |
+| 12 | 训练→部署闭环（checkpoint rollout） | 完成 |
 | 13 | 扩展仿真 bridge 到 Walker S2 | 待做 |
 | 14 | HTTPS/WSS 彻底改造（RME 前端 ws→wss） | 待评估（需改 RME 构建产物） |
 | 15 | 真机端到端联调（设备就位后） | 待做 |
 
-## 6. 验收记录（2026-12-09）
+## 6. 验收记录（2026-12-09 ~ 2026-12-10）
 
 - 后端 22 项测试全部通过
 - `docker compose config` 通过；`thinker-lab` 容器内 nginx/FastAPI/station 三进程 RUNNING
@@ -112,10 +112,14 @@
 - 录制闭环：3 帧录制 `action_source=capture`，`info.json` v3.0，parquet 13 维 state/action
 - 训练闭环：用真机 BrainCo 13D 配置跑 2 步 LeRobot 训练，checkpoint 完整落盘
 - 仿真容器：Isaac Sim 场景加载成功，机器人显示，ZMQ 5756 发布 53 关节状态
+- 2026-12-10 全量回归：`thinker-lab`/`thinker-train`/`thinker-sim` 三镜像重建成功，apt/apk/npm/pip 均走国内镜像；前端 `npm ci && npm run build` 通过
+- 回归修复：`ws`/`ssh2` bridge 依赖、Pillow、uvloop 子进程参数、docker CLI、JPEG 12 字节头剥离、`joint_config`/相机参数传递
+- 训练→部署闭环：ACT checkpoint 经 `/api/v1/inference/start` 在仿真执行 5 秒/10fps，`RmeRobotDevice` 与 Bridge2 正常，策略动作下发及回位均完成；`scripts/deploy/common/rollout_smoke.sh` 冒烟 PASS
+- 静态复查：LFS 无待推送对象、子模块干净、Markdown 本地链接 0 断链、`git diff --check` 通过
 
 ## 7. 后续计划
 
-1. **训练→部署闭环**：用已训练 checkpoint 跑一次 rollout，验证 `RmeRobotDevice.send_action` 经 ControlGate 下发
+1. **南向执行层统一**：station 北向已统一（设备、状态、租约、ControlGate）；后续抽象 `RobotTransport`，真机 ROS2 Bridge2 与仿真 Isaac ZMQ 实现同一协议，rollout 也走统一链路
 2. **扩展 S2 仿真 bridge**：新增 `joint_map_walker_s2.yaml`，适配 31 维关节与 5655-5658 端口
 3. **wss 改造**：与"不修改 RME 源码"约束冲突，需决策是否接受改构建产物
 4. **真机联调**：按 S2 → Dex → C1 → Pro 成熟度推进

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable
 from uuid import uuid4
 
+from thinker_view.backend.config import settings
 from thinker_view.backend.schemas import DeployRequest, RuntimeStatus
 from thinker_view.backend.services.profile_service import DEFAULT_DEX_PROFILE, profile_service
 
@@ -34,7 +35,7 @@ class InferenceService:
             "--robot",
             request.robot_id,
             "--profile",
-            profile.rme_model,
+            profile.joint_config or profile.rme_model,
             "--policy",
             request.policy_ref,
         ]
@@ -42,6 +43,12 @@ class InferenceService:
             argv += ["--duration", str(request.duration_sec)]
         if request.fps is not None:
             argv += ["--fps", str(request.fps)]
+        if settings.execution_target == "docker":
+            argv = [
+                "docker", "exec", "-i",
+                "-e", f"CAMERA_PORT={request.camera_port}",
+                settings.train_container, *argv,
+            ]
 
         status = RuntimeStatus(
             runtime_id=runtime_id,
@@ -58,7 +65,6 @@ class InferenceService:
                 *argv,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
-                text=True,
             )
         except OSError as exc:
             status.state = "failed"
@@ -73,7 +79,7 @@ class InferenceService:
         status = self._runtimes[runtime_id]
         if process.stdout is not None:
             async for line in process.stdout:
-                text = line.rstrip()
+                text = (line.decode("utf-8", "replace") if isinstance(line, bytes) else line).rstrip()
                 self._logs[runtime_id].append(text)
                 if self._publisher is not None:
                     await self._publisher(f"inference.{runtime_id}", {"type": "log", "line": text})

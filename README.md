@@ -17,7 +17,7 @@ Thinker 机器人模仿学习与网页控制台工具链
 | 🤖 真机部署       | 模型推理与真机控制部署                        | ✅ 已完成 |
 | 🤖 支持机型      | 天工行者无疆（Walker TienKung Pro） / Walker S2 EDU 探索者 | ✅ 已发布 |
 | 🤖 扩展机型      | 天工行者 Dex（Walker TienKung Dex，Inspire / BrainCo 手型） / Walker C1 EDU 共创者（Walker C1 EDU） | ✅ 已发布（仿真 + 真机，2026-11） |
-| 🎮 Thinker-IL-LabView | 面向四机型与模仿学习全流程的一站式网页控制台 | ✅ 核心阶段已完成（2026-12-09） |
+| 🎮 Thinker-IL-LabView | 面向四机型与模仿学习全流程的一站式网页控制台 | ✅ 核心阶段与训练→部署闭环已完成（2026-12-10） |
 
 ## Thinker-IL-LabView 入口
 

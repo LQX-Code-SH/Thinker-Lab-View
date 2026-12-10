@@ -4,6 +4,7 @@
   "transport": "rme",
   "execution_target": "docker",
   "rme_model": "tienkung_dex",
+  "joint_config": "tienkung_dex_brainco_13",
   "rme_device_id": "tienkung_dex",
   "hand_type": "brainco_6",
   "action_dim": 13,

@@ -5,6 +5,7 @@ ROBOT_ID="${ROBOT_ID:-tienkung_dex}"
 POLICY_PATH="${POLICY_PATH:-}"
 DURATION="${DURATION:-10}"
 FPS="${FPS:-30}"
+CAMERA_PORT="${CAMERA_PORT:-5558}"
 JOINT_CONFIG="${JOINT_CONFIG:-tienkung_dex_brainco_13}"
 HAND_VARIANT="${HAND_VARIANT:-brainco}"
 EXTRA_ARGS=()
@@ -32,7 +33,8 @@ exec /lerobot/.venv/bin/lerobot-rollout \
   --robot.type="${ROBOT_ID}" \
   --robot.joint_config="${JOINT_CONFIG}" \
   --robot.hand_variant="${HAND_VARIANT}" \
+  --robot.cameras "{\"head\":{\"type\":\"dex_camera\",\"port\":${CAMERA_PORT},\"width\":640,\"height\":360}}" \
   --policy.path="${POLICY_PATH}" \
-  --duration_sec="${DURATION}" \
+  --duration="${DURATION}" \
   --fps="${FPS}" \
   "${EXTRA_ARGS[@]}"

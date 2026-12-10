@@ -40,6 +40,7 @@ class RobotProfile(BaseModel):
     transport: Literal["rme", "legacy_ros2"]
     execution_target: str
     rme_model: str
+    joint_config: str = ""
     rme_device_id: str = ""
     hand_type: str
     action_dim: int
@@ -136,6 +137,7 @@ class DeployRequest(BaseModel):
     mode: Literal["rollout", "inference_server"]
     duration_sec: int | None = None
     fps: int | None = None
+    camera_port: int = 5558
 
 
 class RuntimeStatus(BaseModel):

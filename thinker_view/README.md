@@ -57,4 +57,4 @@ npm run build
 
 ## 当前状态
 
-核心阶段已完成（2026-12-09）：后端 22 项测试通过，三容器 Compose 联调通过，RME station/ControlGate、数据集浏览、训练、录制与部署接口均已接入并完成验收。剩余训练→部署闭环、Walker S2 仿真 bridge、真机端到端联调待做。
+核心阶段与训练→部署闭环已完成（2026-12-10）：后端 22 项测试通过，三容器 Compose 联调与全量重建通过，RME station/ControlGate、数据集浏览、训练、录制与部署接口均已接入并完成验收；checkpoint rollout 已在仿真中跑通。剩余南向执行层统一、Walker S2 仿真 bridge、真机端到端联调待做。
