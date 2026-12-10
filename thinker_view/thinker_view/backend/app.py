@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import websockets
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -13,7 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from thinker_view import __version__
 from thinker_view.backend.config import settings
 from thinker_view.backend.event_bus import ConnectionManager
-from thinker_view.backend.routers import datasets, health, hub, inference, jobs, recording, rme, system
+from thinker_view.backend.robot.rme_client import rme_client
+from thinker_view.backend.routers import datasets, health, hub, inference, jobs, recording, rme, robot_configs, simulation, system
 from thinker_view.backend.services.inference_service import inference_service
 from thinker_view.backend.services.job_registry import job_registry
 
@@ -41,7 +44,9 @@ app.include_router(datasets.router, prefix=settings.api_prefix)
 app.include_router(jobs.router, prefix=settings.api_prefix)
 app.include_router(hub.router, prefix=settings.api_prefix)
 app.include_router(recording.router, prefix=settings.api_prefix)
+app.include_router(robot_configs.router, prefix=settings.api_prefix)
 app.include_router(inference.router, prefix=settings.api_prefix)
+app.include_router(simulation.router, prefix=settings.api_prefix)
 
 
 @app.get(f"{settings.api_prefix}/info")
@@ -52,6 +57,7 @@ async def info() -> dict[str, object]:
         "api_prefix": settings.api_prefix,
         "transport": settings.robot_transport,
         "execution_target": settings.execution_target,
+        "rme_mode": settings.rme_mode,
     }
 
 
@@ -92,9 +98,44 @@ async def rme_station_proxy(request: Request, path: str) -> Response:
     return await _proxy(request, settings.rme_station_url, path)
 
 
-@app.api_route("/rme/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
-async def rme_gui_proxy(request: Request, path: str) -> Response:
-    return await _proxy(request, settings.rme_gui_url, path)
+_rme_dist = Path("/rme/dist")
+if settings.rme_mode == "embedded" and (_rme_dist / "index.html").exists():
+    app.mount("/rme", StaticFiles(directory=_rme_dist, html=True), name="rme-gui")
+else:
+
+    @app.api_route("/rme/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
+    async def rme_gui_proxy(request: Request, path: str) -> Response:
+        return await _proxy(request, settings.rme_gui_url, path)
+
+
+@app.websocket("/ws")
+async def rme_station_ws_proxy(websocket: WebSocket) -> None:
+    """直接访问 8000 端口时，把 RME 前端的 /ws 代理到 station。"""
+    await websocket.accept()
+    base = rme_client.ws_base_url()
+    query = websocket.url.query
+    upstream_url = f"{base}?{query}" if query else base
+    try:
+        async with websockets.connect(upstream_url, open_timeout=settings.rme_request_timeout) as upstream:
+            async def client_to_upstream() -> None:
+                async for text in websocket.iter_text():
+                    await upstream.send(text)
+
+            async def upstream_to_client() -> None:
+                async for message in upstream:
+                    if isinstance(message, bytes):
+                        await websocket.send_bytes(message)
+                    else:
+                        await websocket.send_text(message)
+
+            done, pending = await asyncio.wait(
+                [asyncio.create_task(client_to_upstream()), asyncio.create_task(upstream_to_client())],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+    except Exception as exc:
+        await websocket.close(code=1011, reason=f"RME WS 代理失败: {exc}")
 
 
 _frontend = settings.frontend_dir

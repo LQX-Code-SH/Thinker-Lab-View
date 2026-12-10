@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
+from thinker_view.backend.config import settings
 from thinker_view.backend.robot.control_gate import ControlGate
 from thinker_view.backend.robot.lease import lease_registry
 from thinker_view.backend.robot.rme_client import rme_client
@@ -15,10 +16,13 @@ from thinker_view.backend.schemas import (
     LeaseAcquireRequest,
     LeaseInfo,
     LeaseReleaseRequest,
+    RmeGatewayConfig,
     RobotProfile,
     RobotStatus,
 )
 from thinker_view.backend.services.profile_service import DEFAULT_DEX_PROFILE, profile_service
+from thinker_view.backend.services.rme_recorder import rme_recorder
+from thinker_view.backend.services.robot_config_store import robot_config_store
 
 router = APIRouter(prefix="/rme", tags=["rme"])
 gate = ControlGate(lease_registry)
@@ -29,12 +33,16 @@ def _profile_for(robot_id: str) -> RobotProfile:
 
 
 @router.get("/status", response_model=RobotStatus)
-async def status(robot_id: str = "tienkung_dex") -> RobotStatus:
+async def status(
+    robot_id: str = "tienkung_dex",
+    station_url: str | None = None,
+    ws_url: str | None = None,
+) -> RobotStatus:
     profile = _profile_for(robot_id)
     state = await lease_registry.info(robot_id)
-    devices = await rme_client.devices()
+    devices = await rme_client.devices(station_url)
     connected = any(device.get("id") == robot_id for device in devices)
-    frame = await rme_client.status(robot_id) if connected else None
+    frame = await rme_client.status(robot_id, station_url, ws_url) if connected else None
     positions = frame.get("joint_positions", []) if frame else []
     return RobotStatus(
         robot_id=robot_id,
@@ -50,8 +58,54 @@ async def status(robot_id: str = "tienkung_dex") -> RobotStatus:
 
 
 @router.get("/devices")
-async def devices() -> list[dict[str, object]]:
-    return await rme_client.devices()
+async def devices(station_url: str | None = None) -> list[dict[str, object]]:
+    return await rme_client.devices(station_url)
+
+
+@router.get("/cameras")
+async def cameras(
+    device_id: str,
+    station_url: str | None = None,
+    ws_url: str | None = None,
+) -> list[dict[str, object]]:
+    """当前 RME 设备可用相机清单。
+
+    仿真 bridge 固定提供 head；真实 RME 后续可从 welcome.cameras 扩展为多路。
+    """
+    cameras = await rme_client.cameras(device_id, station_url, ws_url)
+    return [{"name": item.get("name"), "format": item.get("format", "jpeg"), "online": True}
+            for item in cameras]
+
+
+@router.get("/camera/frame")
+async def camera_frame(
+    device_id: str,
+    camera: str = "head",
+    station_url: str | None = None,
+    ws_url: str | None = None,
+) -> Response:
+    """返回单帧 JPEG，供前端相机预览轮询。"""
+    frame = await rme_client.camera_frame(device_id, station_url, ws_url, camera=camera)
+    if frame is None:
+        return Response(status_code=404)
+    return Response(
+        content=frame,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store, max-age=0", "X-Camera": camera},
+    )
+
+
+@router.get("/config", response_model=RmeGatewayConfig)
+async def gateway_config(
+    station_url: str | None = None,
+    ws_url: str | None = None,
+) -> RmeGatewayConfig:
+    return RmeGatewayConfig(
+        mode=settings.rme_mode,  # type: ignore[arg-type]
+        station_url=station_url or settings.rme_station_url,
+        ws_url=rme_client.ws_base_url(station_url=station_url, ws_url=ws_url),
+        gui_url=settings.rme_gui_url,
+    )
 
 
 @router.get("/profiles", response_model=list[RobotProfile])
@@ -78,6 +132,18 @@ async def release(request: LeaseReleaseRequest) -> LeaseInfo:
     return LeaseInfo.model_validate(await lease_registry.info(request.robot_id))
 
 
+@router.post("/lease/takeover", response_model=LeaseInfo)
+async def takeover(request: LeaseAcquireRequest) -> LeaseInfo:
+    await lease_registry.takeover(request.robot_id, request.owner, request.state)
+    return LeaseInfo.model_validate(await lease_registry.info(request.robot_id))
+
+
+@router.post("/lease/heartbeat", response_model=LeaseInfo)
+async def heartbeat(request: LeaseReleaseRequest) -> LeaseInfo:
+    await lease_registry.heartbeat(request.robot_id, request.owner)
+    return LeaseInfo.model_validate(await lease_registry.info(request.robot_id))
+
+
 @router.post("/estop", response_model=LeaseInfo)
 async def estop(request: EstopRequest) -> LeaseInfo:
     await lease_registry.set_estop(request.robot_id, request.enabled)
@@ -97,6 +163,10 @@ async def control(request: ControlMessageRequest, http_request: Request) -> Gate
         host=http_request.url.hostname or "",
         origin=http_request.headers.get("origin"),
     )
+    if result.allowed and request.message.get("type") in {"joint_targets", "hand_targets", "play_trajectory"}:
+        config = robot_config_store.get(request.robot_id) or {}
+        state_joints = config.get("observationJoints") or profile.joint_names
+        await rme_recorder.record(request.message, state_joints)
     return GateDecision(
         allowed=result.allowed,
         reason=result.reason,

@@ -27,8 +27,10 @@ class Settings(BaseSettings):
     rme_root: Path = Field(default=Path("/opt/RobotMotion-Editor"))
     robot_transport: str = Field(default="rme")
     execution_target: str = Field(default="docker")
+    rme_mode: str = Field(default="embedded")
     rme_gui_url: str = Field(default="http://127.0.0.1:3000")
     rme_station_url: str = Field(default="http://127.0.0.1:8090")
+    rme_ws_url: str = Field(default="")
     rme_station_ws_path: str = Field(default="/ws")
     rme_control_port: int = Field(default=8081)
     rme_status_port: int = Field(default=8082)
@@ -39,6 +41,10 @@ class Settings(BaseSettings):
     train_container: str = Field(default="thinker-labview-train")
     train_python: str = Field(default="/lerobot/.venv/bin/python")
     docker_socket: str = Field(default="/var/run/docker.sock")
+    sim_container: str = Field(default="thinker-sim")
+    sim_compose_file: str = Field(default="/workspace/docker-compose.yml")
+    sim_env_file: str = Field(default="/workspace/.env")
+    sim_session_url: str = Field(default="http://127.0.0.1:8091")
 
     log_queue_size: int = Field(default=1000)
     event_queue_size: int = Field(default=256)
@@ -60,6 +66,8 @@ def get_settings() -> Settings:
         raise RuntimeError(f"不支持的 ROBOT_TRANSPORT: {settings.robot_transport}")
     if settings.execution_target not in {"host", "docker", "board"}:
         raise RuntimeError(f"不支持的 ExecutionTarget: {settings.execution_target}")
+    if settings.rme_mode not in {"embedded", "external", "sim"}:
+        raise RuntimeError(f"不支持的 RME_MODE: {settings.rme_mode}")
     for path in (settings.data_dir, settings.output_dir, settings.model_dir):
         path.mkdir(parents=True, exist_ok=True)
     return settings

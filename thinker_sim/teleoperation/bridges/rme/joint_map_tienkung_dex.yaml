@@ -24,6 +24,30 @@ joint_targets:
   waist_roll: waist_roll_joint
   waist_yaw: waist_yaw_joint
 
+# RobotMotion-Editor URDF/模型关节名别名：
+# 视口同步控制直接发送模型关节名，这里映射回同一仿真关节；
+# 不进入 joint_targets，避免 welcome.joints 出现重复关节。
+model_aliases:
+  shoulder_pitch_l_joint: shoulder_pitch_l_joint
+  shoulder_roll_l_joint: shoulder_roll_l_joint
+  shoulder_yaw_l_joint: shoulder_yaw_l_joint
+  elbow_pitch_l_joint: elbow_pitch_l_joint
+  elbow_yaw_l_joint: elbow_yaw_l_joint
+  wrist_pitch_l_joint: wrist_pitch_l_joint
+  wrist_roll_l_joint: wrist_roll_l_joint
+  shoulder_pitch_r_joint: shoulder_pitch_r_joint
+  shoulder_roll_r_joint: shoulder_roll_r_joint
+  shoulder_yaw_r_joint: shoulder_yaw_r_joint
+  elbow_pitch_r_joint: elbow_pitch_r_joint
+  elbow_yaw_r_joint: elbow_yaw_r_joint
+  wrist_pitch_r_joint: wrist_pitch_r_joint
+  wrist_roll_r_joint: wrist_roll_r_joint
+  head_pitch_joint: head_pitch_joint
+  head_yaw_joint: head_yaw_joint
+  waist_pitch_joint: waist_pitch_joint
+  waist_roll_joint: waist_roll_joint
+  waist_yaw_joint: waist_yaw_joint
+
 # 仿真 status 里的名字 -> RME jointStates 的 SDK 名（状态回读）
 state_to_sdk:
   shoulder_pitch_l_joint: left_shoulder_pitch
@@ -53,3 +77,4 @@ state_to_sdk:
   right_pinky_proximal_joint: right_pinky_proximal
 
 controllable_groups: [arm, head, waist]
+camera_names: [head, head_depth]

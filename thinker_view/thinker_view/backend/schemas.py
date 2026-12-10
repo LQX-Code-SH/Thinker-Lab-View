@@ -37,6 +37,7 @@ class SystemStatus(BaseModel):
 class RobotProfile(BaseModel):
     robot_id: str
     display_name: str
+    target: Literal["real", "sim"] = "real"
     transport: Literal["rme", "legacy_ros2"]
     execution_target: str
     rme_model: str
@@ -75,6 +76,43 @@ class LeaseInfo(BaseModel):
     reason: str
     can_control: bool
     gate_allowed: bool = False
+
+
+class RmeGatewayConfig(BaseModel):
+    mode: Literal["embedded", "external", "sim"]
+    station_url: str
+    ws_url: str
+    gui_url: str
+
+
+class SimulationOption(BaseModel):
+    task: str
+    scene_label: str
+    robot_id: str
+    robot_label: str
+    description: str = ""
+    hand_type: str = ""
+
+
+class SimulationStatus(BaseModel):
+    name: str
+    exists: bool
+    running: bool
+    scene_running: bool = False
+    status: str
+    image: str = ""
+    task: str = ""
+    scene_label: str = ""
+    robot_id: str = ""
+    robot_label: str = ""
+    transport: str = ""
+    detail: str = ""
+
+
+class SimulationActionResult(BaseModel):
+    ok: bool
+    action: str
+    output: str
 
 
 class DatasetInfo(BaseModel):
@@ -158,6 +196,12 @@ class RecordRequest(BaseModel):
     task_name: str
     fps: int = 30
     max_frames: int = 1200
+    state_source: Literal["rme_status", "action_echo", "state_delta"] = "rme_status"
+    action_source: Literal["action_echo", "gui_capture", "state_delta"] = "action_echo"
+    cameras: list[str] = Field(default_factory=list)
+    state_joints: list[str] = Field(default_factory=list)
+    action_joints: list[str] = Field(default_factory=list)
+    hand_channels: list[str] = Field(default_factory=list)
 
 
 class RecordStatus(BaseModel):
@@ -165,7 +209,7 @@ class RecordStatus(BaseModel):
     robot_id: str
     dataset_name: str
     frames: int
-    action_source: Literal["capture", "state_delta"]
+    action_source: Literal["capture", "action_echo", "state_delta"]
     warning: str | None = None
 
 

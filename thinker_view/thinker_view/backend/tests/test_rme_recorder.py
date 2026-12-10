@@ -45,3 +45,19 @@ async def test_rerecord_discards_frames(tmp_path: Path) -> None:
     recorder.rerecord()
     await recorder.record({"type": "joint_targets", "targets": [0.3] * 13}, JOINTS)
     assert recorder.status().frames == 1
+
+
+@pytest.mark.asyncio
+async def test_record_prefers_gateway_action_echo(tmp_path: Path) -> None:
+    async def echo_status(robot_id: str) -> dict[str, object]:
+        return {
+            "joint_positions": [0.1] * 13,
+            "actionEcho": {"type": "joint_targets", "targets": [0.7] * 13},
+        }
+
+    recorder = RmeRecorder(root=tmp_path, status_fn=echo_status, camera_fn=fake_camera)
+    await recorder.start("dex", "echo", "pick", 30, 2)
+    await recorder.record({"type": "status"}, JOINTS)
+    assert recorder.status().action_source == "action_echo"
+    result = await recorder.stop()
+    assert result.action_source == "action_echo"

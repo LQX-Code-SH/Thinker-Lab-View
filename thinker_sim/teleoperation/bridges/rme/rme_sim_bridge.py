@@ -43,6 +43,8 @@ CONTROL_TYPES = {
     "set_mode", "enable", "disable", "joint_targets", "play_trajectory",
     "stop", "hand_targets", "hand_clear_error", "set_home", "estop",
 }
+PASS_TYPES = {"hello", "get_status", "status", "cameras", "ack"}
+MESSAGE_VERSION = 1
 
 HEARTBEAT = "sim-rme-bridge"
 
@@ -63,19 +65,40 @@ def local_ips() -> list[str]:
         return ["127.0.0.1"]
 
 
-class SimGate:
-    """控制消息必须持有 LabView 租约；estop 始终放行。"""
+class GatewayGate:
+    """Gateway 公共入口门控：消息格式、控制类型、租约与 estop。"""
 
     def __init__(self, api_url: str, robot_id: str, enabled: bool = True) -> None:
         self._api_url = api_url.rstrip("/")
         self._robot_id = robot_id
         self._enabled = enabled
+        self._cached_result: tuple[bool, str] | None = None
+        self._cached_at = 0.0
+        self._cache_ttl_s = 1.0
 
-    def check(self, message_type: str) -> tuple[bool, str]:
-        if message_type == "estop":
+    def check(self, message: dict[str, Any]) -> tuple[bool, str]:
+        if not isinstance(message, dict):
+            return False, "消息格式无效"
+        version = message.get("version")
+        if version is not None and version != MESSAGE_VERSION:
+            return False, f"不支持的消息版本: {version}"
+        request_id = message.get("requestId")
+        if request_id is not None and (not isinstance(request_id, str) or not request_id):
+            return False, "requestId 格式无效"
+
+        kind = message.get("type")
+        if kind == "estop":
             return True, "estop 始终放行"
+        if kind in PASS_TYPES:
+            return True, "非控制消息直接放行"
+        if kind not in CONTROL_TYPES:
+            return False, f"未知控制类型被拒绝: {kind}"
         if not self._enabled:
             return True, "gate disabled"
+
+        now = time.monotonic()
+        if self._cached_result is not None and now - self._cached_at <= self._cache_ttl_s:
+            return self._cached_result
         try:
             url = f"{self._api_url}/rme/lease?robot_id={self._robot_id}"
             context = None
@@ -87,10 +110,17 @@ class SimGate:
             with urllib.request.urlopen(url, timeout=1, context=context) as response:
                 info = json.load(response)
             if not info.get("gate_allowed") or info.get("state") == "estopped":
-                return False, "LabView 租约不可用或急停生效"
-            return True, "已放行"
+                result = (False, "Gateway 租约不可用或急停生效")
+            else:
+                result = (True, "已放行")
+            self._cached_result = result
+            self._cached_at = now
+            return result
         except Exception as exc:
-            return False, f"LabView ControlGate 不可达: {exc}"
+            return False, f"Gateway ControlGate 不可达: {exc}"
+
+
+SimGate = GatewayGate
 
 
 class RmeSimBridge:
@@ -106,7 +136,10 @@ class RmeSimBridge:
         self.joint_states: dict[str, dict[str, float]] = {}
         self.hands: dict[str, Any] = {}
         self.last_status: dict[str, Any] = {}
+        self.last_action: dict[str, Any] | None = None
         self.last_camera: bytes | None = None
+        self._trajectory_task: asyncio.Task[None] | None = None
+        self._trajectory_id: str | None = None
         self.clients: dict[str, set[Any]] = {"control": set(), "status": set(), "camera": set()}
         self.variant = args.variant
         self.command_format = str(
@@ -117,6 +150,8 @@ class RmeSimBridge:
         self.cmd_socket = None
         self.status_socket = None
         self.camera_socket = None
+        self.raw_image_socket = None
+        self.last_depth_jpeg: bytes | None = None
 
     # ------------------------------ ZMQ ------------------------------
     def connect_zmq(self) -> None:
@@ -134,7 +169,11 @@ class RmeSimBridge:
         self.camera_socket.connect(f"tcp://127.0.0.1:{zmq_cfg.get('jpeg_image_port', 5758)}")
         self.camera_socket.setsockopt(zmq.SUBSCRIBE, b"")
         self.camera_socket.setsockopt(zmq.RCVHWM, 1)
-        _log("ZMQ cmd/status/camera 已连接")
+        self.raw_image_socket = context.socket(zmq.SUB)
+        self.raw_image_socket.connect(f"tcp://127.0.0.1:{zmq_cfg.get('image_port', 5757)}")
+        self.raw_image_socket.setsockopt(zmq.SUBSCRIBE, b"")
+        self.raw_image_socket.setsockopt(zmq.RCVHWM, 1)
+        _log("ZMQ cmd/status/camera/raw_image 已连接")
 
     def _zmq_poll(self) -> None:
         import zmq
@@ -144,9 +183,14 @@ class RmeSimBridge:
             poller.register(self.status_socket, zmq.POLLIN)
         if self.camera_socket:
             poller.register(self.camera_socket, zmq.POLLIN)
+        if self.raw_image_socket:
+            poller.register(self.raw_image_socket, zmq.POLLIN)
         while True:
             try:
                 for sock, _ in poller.poll(timeout=100):
+                    if sock is self.raw_image_socket:
+                        self._handle_raw_image(sock.recv_multipart(flags=zmq.NOBLOCK))
+                        continue
                     raw = sock.recv(flags=zmq.NOBLOCK)
                     if sock is self.status_socket:
                         self._update_status(json.loads(raw.decode("utf-8")))
@@ -155,6 +199,33 @@ class RmeSimBridge:
             except Exception as exc:
                 _log(f"ZMQ 读取异常: {exc}")
             time.sleep(0.001)
+
+    def _handle_raw_image(self, parts: list[bytes]) -> None:
+        """raw 端口：[metadata, rgb(H,W,3) uint8, depth uint16 mm]。"""
+        if len(parts) < 3 or not parts[2]:
+            return
+        try:
+            import cv2
+            import numpy as np
+
+            meta = json.loads(parts[0].decode("utf-8"))
+            width = int(meta.get("width") or 640)
+            height = int(meta.get("height") or 360)
+            depth = np.frombuffer(parts[2], dtype=np.uint16)
+            if depth.size != width * height:
+                return
+            depth = depth.reshape((height, width))
+            valid = depth[depth > 0]
+            if valid.size == 0:
+                return
+            scale = max(1.0, float(np.percentile(valid, 95)))
+            norm = np.clip(depth.astype(np.float32) / scale, 0.0, 1.0)
+            color = cv2.applyColorMap((norm * 255).astype(np.uint8), cv2.COLORMAP_JET)
+            ok, encoded = cv2.imencode(".jpg", color, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+            if ok:
+                self.last_depth_jpeg = encoded.tobytes()
+        except Exception as exc:
+            _log(f"raw depth 解析失败: {exc}")
 
     @staticmethod
     def _strip_jpeg_header(raw: bytes) -> bytes:
@@ -204,10 +275,23 @@ class RmeSimBridge:
 
     def welcome_payload(self, channel: str = "control") -> dict[str, Any]:
         mapping = self.joint_map.get("joint_targets") or {}
+
+        def joint_group(name: str) -> str:
+            if any(key in name for key in ("shoulder", "elbow", "wrist")):
+                return "arm"
+            if "head" in name:
+                return "head"
+            if "waist" in name or "body_" in name:
+                return "waist"
+            if any(key in name for key in ("hip", "knee", "ankle", "leg")):
+                return "leg"
+            if any(key in name for key in ("thumb", "index", "middle", "ring", "pinky", "hand")):
+                return "hand"
+            return "body"
+
         joints = [
             {"name": sdk, "type": "revolute", "lower": -3.14, "upper": 3.14,
-             "group": "arm" if "shoulder" in sdk or "elbow" in sdk or "wrist" in sdk else "body",
-             "controllable": True}
+             "group": joint_group(sdk), "controllable": True}
             for sdk in mapping
         ]
         return {
@@ -218,9 +302,12 @@ class RmeSimBridge:
             "capabilities": {
                 "jointTargets": True,
                 "handTargets": self.command_format == "dex" and self.hand_type not in ("none", "gripper"),
-                "trajectory": False,
+                "trajectory": True,
                 "camera": bool(self.camera_names) or self.command_format == "dex",
                 "developerMode": False,
+                "estop": True,
+                "lease": True,
+                "actionEcho": True,
             },
             "channel": channel, "wsPort": self.args.ws_port,
             "statusPort": self.args.status_port, "cameraPort": self.args.camera_port,
@@ -245,7 +332,14 @@ class RmeSimBridge:
             "controllableGroups": self.joint_map.get("controllable_groups") or [],
             "legLocked": True, "legControl": False,
             "jointStates": self.joint_states, "hands": self.hands,
-            "trajectory": None, "t": int(time.time() * 1000),
+            "trajectory": None,
+            "actionEcho": self.last_action,
+            "lastCommand": self.last_action,
+            "gatewayGate": {
+                "estop": self.estop,
+                "leaseRequired": self.gate._enabled,
+            },
+            "t": int(time.time() * 1000),
         }
 
     # ------------------------------ 控制 ------------------------------
@@ -257,7 +351,7 @@ class RmeSimBridge:
 
     async def handle_control(self, ws: Any, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
-        allowed, reason = self.gate.check(kind)
+        allowed, reason = self.gate.check(msg)
         if not allowed:
             await ws.send(json.dumps(self._ack(msg, False, reason=reason)))
             return
@@ -277,34 +371,109 @@ class RmeSimBridge:
             payload = self._ack(msg, True, mode=self.mode)
         elif kind == "stop":
             self.enabled = False
+            self._cancel_trajectory()
             payload = self._ack(msg, True)
+        elif kind == "play_trajectory":
+            payload = self._start_trajectory(msg)
         elif kind == "joint_targets":
             payload = self._send_joint_targets(msg)
         elif kind == "hand_targets":
             payload = self._send_hand_targets(msg)
         else:
             payload = self._ack(msg, False, reason=f"仿真桥接不支持: {kind}")
+        # 状态由 status_broadcast_loop 统一按 20Hz 推送；
+        # 这里不要再对每条控制消息额外广播两次，否则 50Hz 同步会把 ACK 队列淹没。
         await ws.send(json.dumps(payload))
-        await self.broadcast(self.status_payload(), "status")
-        await self.broadcast(self.status_payload(), "control")
+
+    def _map_targets(self, targets: dict[str, Any]) -> dict[str, float]:
+        mapping = dict(self.joint_map.get("joint_targets") or {})
+        mapping.update(self.joint_map.get("model_aliases") or {})
+        return {mapping[name]: float(value) for name, value in targets.items() if name in mapping}
+
+    def _send_sim_targets(self, sim_targets: dict[str, float], msg: dict[str, Any] | None = None) -> None:
+        if self.cmd_socket is None or not sim_targets:
+            return
+        if self.command_format == "walker_s2":
+            payload: dict[str, Any] = {"body": sim_targets}
+            for key in ("left_hand", "right_hand", "left_grip", "right_grip"):
+                if msg and key in msg:
+                    payload[key] = msg[key]
+            self.cmd_socket.send_json(payload)
+        else:
+            self.cmd_socket.send_json(sim_targets)
+
+    def _cancel_trajectory(self) -> None:
+        if self._trajectory_task is not None and not self._trajectory_task.done():
+            self._trajectory_task.cancel()
+        self._trajectory_task = None
+        self._trajectory_id = None
+
+    def _start_trajectory(self, msg: dict[str, Any]) -> dict[str, Any]:
+        frames = msg.get("frames")
+        if not isinstance(frames, list) or not frames:
+            return self._ack(msg, False, reason="play_trajectory 需要 frames 列表")
+        self._cancel_trajectory()
+        trajectory_id = str(msg.get("trajectoryId") or f"sim-traj-{int(time.time() * 1000)}")
+        fps = float(msg.get("fps") or 30)
+        self._trajectory_id = trajectory_id
+        self._trajectory_task = asyncio.create_task(
+            self._run_trajectory(trajectory_id, frames, fps, bool(msg.get("loop")))
+        )
+        return self._ack(msg, True, trajectoryId=trajectory_id, frames=len(frames))
+
+    async def _run_trajectory(
+        self, trajectory_id: str, frames: list[dict[str, Any]], fps: float, loop: bool
+    ) -> None:
+        interval = 1.0 / max(1.0, fps)
+        try:
+            while True:
+                started = time.perf_counter()
+                for frame in frames:
+                    targets = frame.get("targets") if isinstance(frame, dict) else None
+                    if not isinstance(targets, dict):
+                        continue
+                    sim_targets = self._map_targets(targets)
+                    if not sim_targets:
+                        continue
+                    self._send_sim_targets(sim_targets, frame)
+                    self.last_action = {
+                        "type": "joint_targets",
+                        "targets": {str(name): float(value) for name, value in targets.items()},
+                        "source": "sim-trajectory",
+                        "t": int(time.time() * 1000),
+                    }
+                    frame_time = float(frame.get("t") or 0) / 1000.0
+                    delay = started + frame_time - time.perf_counter()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                if not loop:
+                    break
+                await asyncio.sleep(max(0.0, interval))
+        except asyncio.CancelledError:
+            raise
+        finally:
+            if self._trajectory_id == trajectory_id:
+                self._trajectory_id = None
+            await self.broadcast(
+                {"type": "trajectory_done", "trajectoryId": trajectory_id,
+                 "status": "done", "t": int(time.time() * 1000)},
+                "control",
+            )
 
     def _send_joint_targets(self, msg: dict[str, Any]) -> dict[str, Any]:
         targets = msg.get("targets")
         if not isinstance(targets, dict):
             return self._ack(msg, False, reason="targets 必须是 {关节名: 弧度} 字典")
-        mapping = self.joint_map.get("joint_targets") or {}
-        sim_targets = {mapping[name]: float(value) for name, value in targets.items() if name in mapping}
+        sim_targets = self._map_targets(targets)
         if not sim_targets:
             return self._ack(msg, False, reason="没有可映射的关节目标")
-        if self.cmd_socket is not None:
-            if self.command_format == "walker_s2":
-                payload: dict[str, Any] = {"body": sim_targets}
-                for key in ("left_hand", "right_hand", "left_grip", "right_grip"):
-                    if key in msg:
-                        payload[key] = msg[key]
-                self.cmd_socket.send_json(payload)
-            else:
-                self.cmd_socket.send_json(sim_targets)
+        self._send_sim_targets(sim_targets, msg)
+        self.last_action = {
+            "type": "joint_targets",
+            "targets": {str(name): float(value) for name, value in targets.items()},
+            "source": "sim-control",
+            "t": int(time.time() * 1000),
+        }
         return self._ack(msg, True, sent=len(sim_targets))
 
     def _send_hand_targets(self, msg: dict[str, Any]) -> dict[str, Any]:
@@ -324,14 +493,24 @@ class RmeSimBridge:
             sim_targets[table[index][0]] = hand_code_to_rad(self.variant, index, int(code), table[index][0])
         if self.cmd_socket is not None and sim_targets:
             self.cmd_socket.send_json(sim_targets)
+        self.last_action = {
+            "type": "hand_targets",
+            "side": side,
+            "targets": list(channels),
+            "source": "sim-control",
+            "t": int(time.time() * 1000),
+        }
         return self._ack(msg, True, sent=len(sim_targets))
 
     # ------------------------------ WS ------------------------------
     async def handle_socket(self, ws: Any, channel: str) -> None:
         self.clients[channel].add(ws)
         await ws.send(json.dumps(self.welcome_payload(channel)))
-        if channel == "camera" and self.last_camera is not None:
-            await self._send_camera(ws)
+        if channel == "camera":
+            if self.last_camera is not None:
+                await self._send_camera(ws, "head")
+            if self.last_depth_jpeg is not None:
+                await self._send_camera(ws, "head_depth")
         try:
             async for raw in ws:
                 if channel != "control":
@@ -357,29 +536,41 @@ class RmeSimBridge:
             except Exception:
                 self.clients[channel].discard(ws)
 
-    async def _send_camera(self, ws: Any) -> None:
-        if self.last_camera is None:
+    async def _send_camera(self, ws: Any, camera: str = "head") -> None:
+        frame = self.last_depth_jpeg if camera == "head_depth" else self.last_camera
+        if frame is None:
             return
-        data = base64.b64encode(self.last_camera).decode("ascii")
-        await ws.send(json.dumps({"type": "camera_frame", "camera": "head", "format": "jpeg",
+        data = base64.b64encode(frame).decode("ascii")
+        await ws.send(json.dumps({"type": "camera_frame", "camera": camera, "format": "jpeg",
                                   "width": self.args.camera_width, "height": self.args.camera_height,
                                   "data": data, "t": int(time.time() * 1000)}))
 
     async def camera_broadcast_loop(self) -> None:
-        last = None
+        last_head = None
+        last_depth = None
         while True:
-            if self.last_camera is not None and self.last_camera is not last:
-                last = self.last_camera
+            head_changed = self.last_camera is not None and self.last_camera is not last_head
+            depth_changed = self.last_depth_jpeg is not None and self.last_depth_jpeg is not last_depth
+            if head_changed or depth_changed:
+                last_head = self.last_camera
+                last_depth = self.last_depth_jpeg
                 for ws in list(self.clients["camera"]):
                     try:
-                        await self._send_camera(ws)
+                        if head_changed:
+                            await self._send_camera(ws, "head")
+                        if depth_changed:
+                            await self._send_camera(ws, "head_depth")
                     except Exception:
                         self.clients["camera"].discard(ws)
             await asyncio.sleep(0.05)
 
     async def status_broadcast_loop(self) -> None:
         while True:
-            await self.broadcast(self.status_payload(), "status")
+            payload = self.status_payload()
+            # control 通道也需要周期 status：RME GUI 只维持一条 control WS，
+            # 用 status.t 刷新本机遥测年龄，否则“发送当前位姿”会误报遥测过期。
+            await self.broadcast(payload, "status")
+            await self.broadcast(payload, "control")
             await asyncio.sleep(0.05)
 
     # ------------------------------ UDP ------------------------------

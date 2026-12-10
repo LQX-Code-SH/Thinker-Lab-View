@@ -15,10 +15,27 @@
 - ingress 使用 host 网络，对外只开 443；nginx 代理 `/`、`/api/`、`/rme/`、`/rme-station/`、`/ws`。
 - station 返回的 `proxyUrl` 是同源 `/ws?device=...`，因此 nginx 必须代理 `/ws`；`directUrl` 指向浏览器本机 127.0.0.1，会连接失败并回退到 proxyUrl，从机制上阻断直连绕过。
 
+## RME Gateway 模式
+
+配置由环境变量提供，`/api/v1/rme/config` 对外暴露当前生效值：
+
+```text
+LABVIEW_RME_MODE=embedded | external | sim
+LABVIEW_RME_STATION_URL=http://...
+LABVIEW_RME_WS_URL=ws://...           # 留空则由 station URL 推导
+LABVIEW_RME_GUI_URL=http://...
+```
+
+- `embedded`：兼容模式，RME station/GUI 仍在 LabView 容器内。
+- `external`：目标模式，RME Gateway 作为真机前置依赖，LabView 只连接其上游地址。
+- `sim`：仿真模式，上游是 Sim Gateway Adapter，契约与真机一致。
+
 ## 双层 ControlGate
 
 1. **应用层**：`POST /api/v1/rme/control` 校验同源、可选 version/requestId、租约；`estop` 始终放行。owner 由请求上下文注入，不从消息读取。
 2. **桥接层**：`docker/rme-bridge/gate_patch.py` 在容器启动时向 `dex_bridge.py` 的 `handle()` 注入租约校验，覆盖直接连接和 station 代理两条链路。签名变化立即启动失败，不静默降级。
+
+目标状态：Gate / lease / estop 进一步下沉到 RME Gateway 公共入口，LabView 层保留为第二层防御。
 
 Node 兼容桥接 `robot-server.js` 无网关且无相机，默认不启动；只有显式 `ENABLE_NODE_BRIDGE=1` 且确认网络隔离时才启用。
 

@@ -11,6 +11,7 @@ from thinker_view.backend.config import settings
 from thinker_view.backend.robot.recorder import RecordEvent, RecordEventBus
 from thinker_view.backend.schemas import RecordStatus
 from thinker_view.backend.services.action_capture import ActionCapture
+from thinker_view.backend.services.robot_config_store import sdk_joint_names
 
 StatusFn = Callable[[str], Awaitable[dict[str, Any] | None]]
 CameraFn = Callable[[str], Awaitable[bytes | None]]
@@ -41,9 +42,29 @@ class RmeRecorder:
         self._images: list[bytes] = []
         self._warning: str | None = None
         self._action_source = "capture"
+        self._state_joints: list[str] = []
+        self._action_joints: list[str] = []
+        self._hand_channels: list[str] = []
+        self._cameras: list[str] = []
+        self._state_source = "rme_status"
+        self._action_source_pref = "action_echo"
 
-    async def start(self, robot_id: str, dataset_name: str, task_name: str, fps: int, max_frames: int,
-                    rme_device_id: str = "") -> RecordStatus:
+    async def start(
+        self,
+        robot_id: str,
+        dataset_name: str,
+        task_name: str,
+        fps: int,
+        max_frames: int,
+        rme_device_id: str = "",
+        *,
+        state_source: str = "rme_status",
+        action_source: str = "action_echo",
+        cameras: list[str] | None = None,
+        state_joints: list[str] | None = None,
+        action_joints: list[str] | None = None,
+        hand_channels: list[str] | None = None,
+    ) -> RecordStatus:
         self._robot_id = robot_id
         self._rme_device_id = rme_device_id or robot_id
         self._dataset_name = dataset_name
@@ -53,6 +74,17 @@ class RmeRecorder:
         self._frames = []
         self._images = []
         self._warning = None
+        self._state_source = state_source
+        self._action_source_pref = action_source
+        self._cameras = [camera for camera in (cameras or []) if camera]
+        def unique(names: list[str]) -> list[str]:
+            return list(dict.fromkeys(names))
+
+        self._state_joints = unique(sdk_joint_names([joint for joint in (state_joints or []) if joint]))
+        self._action_joints = unique(sdk_joint_names([
+            joint for joint in (action_joints or self._state_joints) if joint
+        ]))
+        self._hand_channels = [channel for channel in (hand_channels or []) if channel]
         self._capture.reset()
         self._recording = True
         return self.status()
@@ -78,21 +110,36 @@ class RmeRecorder:
 
         device_id = getattr(self, "_rme_device_id", "") or self._robot_id
         state_frame = await status_fn(device_id)
-        image = await camera_fn(device_id)
+        camera_key = self._cameras[0] if self._cameras else "head"
+        try:
+            image = await camera_fn(device_id, camera=camera_key)
+        except TypeError:
+            image = await camera_fn(device_id)
         if state_frame is None:
             return False
+        state_joints = self._state_joints or joint_names
+        action_joints = self._action_joints or state_joints
         state = state_frame.get("joint_positions")
         joint_states = state_frame.get("jointStates")
-        if isinstance(joint_states, dict) and joint_names:
-            state = [joint_states.get(name, {}).get("position", 0.0) for name in joint_names]
-        if not isinstance(state, list) or len(state) != len(joint_names):
+        if isinstance(joint_states, dict) and state_joints:
+            state = [joint_states.get(name, {}).get("position", 0.0) for name in state_joints]
+        if not isinstance(state, list) or len(state) != len(state_joints):
             return False
 
-        action, source = self._capture.capture(message, joint_names)
+        action = None
+        source = "capture"
+        if self._action_source_pref == "action_echo":
+            action, source = self._capture.capture_action_echo(state_frame, action_joints)
+        elif self._action_source_pref == "gui_capture":
+            action, source = self._capture.capture(message, action_joints)
+        if action is None:
+            action, source = self._capture.capture_action_echo(state_frame, action_joints)
+        if action is None:
+            action, source = self._capture.capture(message, action_joints)
         if action is None:
             action = self._capture.state_delta([float(value) for value in state])
             source = "state_delta"
-            self._warning = "未能捕获 RME GUI 控制消息，action 使用 state_delta 降级"
+            self._warning = "未能获取 action echo 或 RME GUI 控制消息，action 使用 state_delta 降级"
         self._action_source = source
         index = len(self._frames)
         self._frames.append(
@@ -136,9 +183,11 @@ class RmeRecorder:
 
     def _write_v3(self) -> None:
         """按 LeRobot v3 单文件布局落盘 parquet、mp4 与 info.json。"""
+        camera_key = self._cameras[0] if self._cameras else "head"
+        image_key = f"observation.images.{camera_key}"
         base = self._root / self._dataset_name
         data_dir = base / "data" / "chunk-000"
-        video_dir = base / "videos" / "observation.images.head" / "chunk-000"
+        video_dir = base / "videos" / image_key / "chunk-000"
         meta_dir = base / "meta"
         for directory in (data_dir, video_dir, meta_dir):
             directory.mkdir(parents=True, exist_ok=True)
@@ -176,13 +225,21 @@ class RmeRecorder:
             "codebase_version": "v3.0",
             "fps": self._fps,
             "features": {
-                "observation.images.head": {
+                image_key: {
                     "dtype": "video",
                     "shape": [3, 360, 640],
                     "names": ["channels", "height", "width"],
                 },
-                "observation.state": {"dtype": "float32", "shape": [len(self._frames[0]["observation.state"])]},
-                "action": {"dtype": "float32", "shape": [len(self._frames[0]["action"])]},
+                "observation.state": {
+                    "dtype": "float32",
+                    "shape": [len(self._frames[0]["observation.state"])],
+                    "names": self._state_joints,
+                },
+                "action": {
+                    "dtype": "float32",
+                    "shape": [len(self._frames[0]["action"])],
+                    "names": self._action_joints,
+                },
             },
             "total_episodes": 1,
             "total_frames": len(self._frames),

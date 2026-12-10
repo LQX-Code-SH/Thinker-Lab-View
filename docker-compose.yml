@@ -1,5 +1,5 @@
 services:
-  # 常驻：LabView 应用层单容器（nginx + FastAPI + RME station + RME GUI）
+  # 常驻：LabView 应用层单容器（nginx + FastAPI + LabView 前端；RME Gateway 默认外部化）
   lab:
     build:
       context: .
@@ -12,8 +12,10 @@ services:
       LABVIEW_OUTPUT_DIR: /thinker_il/output
       LABVIEW_MODEL_DIR: /thinker_il/model
       LABVIEW_CONFIG_DIR: /thinker_il/config
-      LABVIEW_RME_STATION_URL: http://127.0.0.1:8090
-      LABVIEW_RME_GUI_URL: http://127.0.0.1/rme/
+      LABVIEW_RME_MODE: ${RME_MODE:-embedded}
+      LABVIEW_RME_STATION_URL: ${RME_STATION_URL:-http://127.0.0.1:8090}
+      LABVIEW_RME_WS_URL: ${RME_WS_URL:-}
+      LABVIEW_RME_GUI_URL: ${RME_GUI_URL:-http://127.0.0.1/rme/}
       LABVIEW_ROBOT_TRANSPORT: ${ROBOT_TRANSPORT:-rme}
       LABVIEW_EXECUTION_TARGET: ${EXECUTION_TARGET:-docker}
       LABVIEW_TRAIN_CONTAINER: thinker-train
@@ -24,6 +26,7 @@ services:
       - ${LABVIEW_CONFIG_DIR:-./thinker_il/config}:/thinker_il/config
       - ${LABVIEW_CERT_DIR:-./certs}:/certs:ro
       - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/workspace:ro
     restart: unless-stopped
 
   # 按需：LeRobot 训练（只访问数据/模型，无硬件）
@@ -69,10 +72,11 @@ services:
     image: thinker-sim:latest
     container_name: thinker-sim
     entrypoint: []
-    command: ["/bin/bash", "/thinker_sim/scripts/start_sim.sh"]
+    command: ["/usr/bin/python3", "/thinker_sim/scripts/sim_session_manager.py"]
     network_mode: host
     environment:
       ACCEPT_EULA: "Y"
+      SIM_SESSION_PORT: "8091"
       DISPLAY: ${DISPLAY:-:0}
       XAUTHORITY: /root/.Xauthority
       ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}

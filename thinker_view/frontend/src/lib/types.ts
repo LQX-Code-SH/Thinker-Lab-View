@@ -20,15 +20,126 @@ export interface HealthInfo {
 export interface RobotProfile {
   robot_id: string;
   display_name: string;
+  target?: RobotTarget;
   transport: "rme" | "legacy_ros2";
   execution_target: string;
   rme_model: string;
+  joint_config?: string;
+  rme_device_id?: string;
   hand_type: string;
   action_dim: number;
   joint_names: string[];
   camera_bindings: Record<string, unknown>;
   safety_limits: Record<string, unknown>;
   maturity: "validated" | "dry_run" | "sdk_pending";
+}
+
+export type RobotTarget = "real" | "sim";
+
+export interface RobotDeviceConfig {
+  id: string;
+  name: string;
+  target: RobotTarget;
+  robotId: string;
+  profileId: string;
+  deviceId: string;
+  leaseRobotId: string;
+  stationUrl: string;
+  transport: "rme" | "legacy_ros2";
+  executionTarget: string;
+  handType: string;
+  actionDim: number;
+  actionJoints?: string[];
+  observationJoints?: string[];
+  cameras?: string[];
+  capture?: {
+    fps: number;
+    stateSource: "rme_status" | "action_echo" | "state_delta";
+    actionSource: "action_echo" | "gui_capture" | "state_delta";
+  };
+  maturity: "validated" | "dry_run" | "sdk_pending";
+  createdAt: string;
+}
+
+export interface RmeDevice {
+  id: string;
+  model?: string;
+  state?: string;
+  connected?: boolean;
+}
+
+export interface GateDecision {
+  allowed: boolean;
+  reason: string;
+  action: number[] | null;
+  action_source: string;
+}
+
+export interface RmeGatewayConfig {
+  mode: "embedded" | "external" | "sim";
+  station_url: string;
+  ws_url: string;
+  gui_url: string;
+}
+
+export interface RecordStatus {
+  recording: boolean;
+  robot_id: string;
+  dataset_name: string;
+  frames: number;
+  action_source: string;
+  warning?: string | null;
+}
+
+export interface RmeJointInfo {
+  name: string;
+  sdkName?: string;
+  group?: string;
+  part?: string;
+  type?: string | null;
+  controllable?: boolean;
+}
+
+export interface RmeCapabilities {
+  deviceId?: string | null;
+  modelId?: string | null;
+  capabilities?: Record<string, boolean>;
+  hands?: {
+    vendor?: string;
+    sides?: Record<string, unknown>;
+  };
+  deviceJoints?: RmeJointInfo[];
+  modelJoints?: RmeJointInfo[];
+}
+
+export interface SimulationOption {
+  task: string;
+  scene_label: string;
+  robot_id: string;
+  robot_label: string;
+  description: string;
+  hand_type: string;
+}
+
+export interface SimulationStatus {
+  name: string;
+  exists: boolean;
+  running: boolean;
+  scene_running: boolean;
+  status: string;
+  image: string;
+  task: string;
+  scene_label: string;
+  robot_id: string;
+  robot_label: string;
+  transport: string;
+  detail: string;
+}
+
+export interface SimulationActionResult {
+  ok: boolean;
+  action: string;
+  output: string;
 }
 
 export interface RobotStatus {
@@ -48,6 +159,7 @@ export interface LeaseInfo {
   owner: string | null;
   reason: string;
   can_control: boolean;
+  gate_allowed: boolean;
 }
 
 export interface DatasetInfo {

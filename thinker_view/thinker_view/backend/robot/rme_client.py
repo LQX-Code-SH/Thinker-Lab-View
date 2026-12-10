@@ -24,14 +24,34 @@ class RmeClient:
     def __init__(self) -> None:
         self._timeout = settings.rme_request_timeout
 
-    def _ws_url(self, device_id: str, channel: str = "control") -> str:
-        base = settings.rme_station_url.replace("http", "ws")
-        return f"{base}{settings.rme_station_ws_path}?device={device_id}&channel={channel}"
+    def station_base_url(self, override: str | None = None) -> str:
+        return (override or settings.rme_station_url).rstrip("/")
 
-    async def devices(self) -> list[dict[str, Any]]:
+    def ws_base_url(self, station_url: str | None = None, ws_url: str | None = None) -> str:
+        """返回 Gateway WS 基地址；请求级覆盖优先于全局配置。"""
+        if ws_url:
+            return ws_url.rstrip("/")
+        if station_url:
+            return f"{station_url.rstrip('/').replace('http', 'ws')}{settings.rme_station_ws_path}"
+        if settings.rme_ws_url:
+            return settings.rme_ws_url.rstrip("/")
+        return f"{settings.rme_station_url.replace('http', 'ws')}{settings.rme_station_ws_path}"
+
+    def _ws_url(
+        self,
+        device_id: str,
+        channel: str = "control",
+        station_url: str | None = None,
+        ws_url: str | None = None,
+    ) -> str:
+        base = self.ws_base_url(station_url=station_url, ws_url=ws_url)
+        separator = "&" if "?" in base else "?"
+        return f"{base}{separator}device={device_id}&channel={channel}"
+
+    async def devices(self, station_url: str | None = None) -> list[dict[str, Any]]:
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             try:
-                response = await client.get(f"{settings.rme_station_url}/api/devices")
+                response = await client.get(f"{self.station_base_url(station_url)}/api/devices")
                 response.raise_for_status()
                 data = response.json()
             except (httpx.HTTPError, ValueError) as exc:
@@ -43,7 +63,7 @@ class RmeClient:
             return data
         return []
 
-    async def _ws_frame(self, url: str, want_type: str | None = None) -> Any:
+    async def _ws_frame(self, url: str, want_type: str | None = None, want_camera: str | None = None) -> Any:
         try:
             import websockets
         except ImportError:
@@ -64,13 +84,23 @@ class RmeClient:
                     except (TypeError, ValueError):
                         continue
                     if isinstance(parsed, dict) and parsed.get("type") == want_type:
+                        if want_camera and parsed.get("camera", "head") != want_camera:
+                            continue
                         return raw
         except (OSError, asyncio.TimeoutError, Exception) as exc:
             print(f"[rme_client] WebSocket 读取失败 {url}: {exc}")
             return None
 
-    async def status(self, device_id: str) -> dict[str, Any] | None:
-        frame = await self._ws_frame(self._ws_url(device_id, "status"), "status")
+    async def status(
+        self,
+        device_id: str,
+        station_url: str | None = None,
+        ws_url: str | None = None,
+    ) -> dict[str, Any] | None:
+        frame = await self._ws_frame(
+            self._ws_url(device_id, "status", station_url=station_url, ws_url=ws_url),
+            "status",
+        )
         if frame is None:
             return None
         try:
@@ -89,8 +119,40 @@ class RmeClient:
             ]
         return parsed
 
-    async def camera_frame(self, device_id: str) -> bytes | None:
-        frame = await self._ws_frame(self._ws_url(device_id, "camera"), "camera_frame")
+    async def cameras(
+        self,
+        device_id: str,
+        station_url: str | None = None,
+        ws_url: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """从 RME welcome.cameras 读取相机清单。"""
+        frame = await self._ws_frame(
+            self._ws_url(device_id, "control", station_url=station_url, ws_url=ws_url),
+            "welcome",
+        )
+        if frame is None:
+            return []
+        try:
+            parsed = json.loads(frame)
+        except (TypeError, ValueError):
+            return []
+        cameras = parsed.get("cameras") if isinstance(parsed, dict) else None
+        if not isinstance(cameras, list):
+            return []
+        return [item for item in cameras if isinstance(item, dict) and item.get("name")]
+
+    async def camera_frame(
+        self,
+        device_id: str,
+        station_url: str | None = None,
+        ws_url: str | None = None,
+        camera: str = "head",
+    ) -> bytes | None:
+        frame = await self._ws_frame(
+            self._ws_url(device_id, "camera", station_url=station_url, ws_url=ws_url),
+            "camera_frame",
+            want_camera=camera,
+        )
         if frame is None:
             return None
         try:

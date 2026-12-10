@@ -35,7 +35,7 @@ export default function Workspace() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <RmeWorkbenchPanel status={status} canControl={canControl} />
+        <RmeWorkbenchPanel status={status} canControl={canControl} deviceId={status.robot_id} />
         <div className="flex flex-col gap-4">
           <RobotStatusPanel status={status} />
           <Card>

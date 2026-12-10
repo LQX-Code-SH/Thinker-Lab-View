@@ -52,6 +52,23 @@ class ActionCapture:
 
         return None, "state_delta"
 
+    def capture_action_echo(
+        self,
+        status_frame: dict[str, Any] | None,
+        joint_names: list[str],
+    ) -> tuple[list[float] | None, str]:
+        """优先使用 Gateway 回传的实际执行命令作为 action。"""
+        if not isinstance(status_frame, dict):
+            return None, "state_delta"
+        candidates = [status_frame.get("actionEcho"), status_frame.get("lastCommand")]
+        for command in candidates:
+            if not isinstance(command, dict):
+                continue
+            vector, _ = self.capture(command, joint_names)
+            if vector is not None:
+                return vector, "action_echo"
+        return None, "state_delta"
+
     def state_delta(self, current: list[float]) -> list[float]:
         """以相邻状态帧差值降级为 action，首帧返回全零。"""
         if not self._previous_state or len(self._previous_state) != len(current):

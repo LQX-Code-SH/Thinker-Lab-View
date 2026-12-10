@@ -9,34 +9,55 @@
 将 Thinker-IL-LabView 建设为面向四款 Thinker 机器人与模仿学习全流程的一站式网页控制台。覆盖机器人工作台、LeRobot v3 数据集浏览、训练配置与监控、checkpoint 管理、一键推理部署、Hub 上传、校准与配置。
 
 **关键边界：**
-- 真机遥操作复用 RobotMotion-Editor GUI 与控制逻辑，LabView 不重写第二套遥操作系统
-- 真机控制统一走 RME station → bridge → dex_bridge → UDP，不再走原 ROS2 DDS Bridge2
-- 仿真短期保留 legacy ROS2-ZMQ，同时提供 RME-compatible bridge 让仿真"伪装"为真机
-- RME 是真机控制状态唯一真相源，LabView 只做只读状态同步、租约互斥、录制接入与部署闭环
+- RME 正式定位为机器人系统的硬件驱动层 / 设备网关层：所有控制、遥操作、状态、相机流、action echo 都经 RME Gateway 进出
+- 作为驱动层的是 RME Gateway（station + bridge），不是 RME GUI；RME GUI 只是 Gateway 的一个客户端
+- 真机侧 RME Gateway 作为前置安装依赖按原有方式部署；LabView 主镜像不再编译、打包、安装 RME
+- 仿真侧运行 RME Gateway Sim Adapter，对上层暴露与真机完全一致的北向契约，后端换成 Isaac / ROS2 / ZMQ
+- LabView 负责工作流编排、数据集、训练、部署、录制与统一 GUI，不直接访问机器人 SDK、串口、相机驱动或 ROS2 DDS
+- 控制门控必须下沉到 Gateway / bridge 公共入口；LabView ControlGate 保留为第二层防御
+- 真机控制统一走 RME Gateway → bridge → dex_bridge，不再走原 ROS2 DDS Bridge2
 - 四机型全部纳入 profile 与 dry-run，真机联调按成熟度分批推进
-- 容器优先 + 最小宿主驱动层：重依赖固化在容器，宿主机只装 Docker、驱动、udev、证书
 - `thinker_il` / `thinker_sim`（原 `ubt_IL` / `ubt_sim`）为本仓库主线资源；后续改动只提交到 Thinker-Lab-View，不再同步回旧项目
-- RobotMotion-Editor 作为 `thinker_view/RobotMotion-Editor` 子模块只读复用，不修改其源码
+- RobotMotion-Editor 作为 `thinker_view/RobotMotion-Editor` 子模块只读复用；新功能以 Gateway 契约兼容方式实现，不侵入修改其 GUI 源码
 
-## 2. 最终架构（三容器）
+## 2. 最终架构（三容器 + 外部 RME Gateway）
 
 | 容器 | 镜像 | 作用 | 启动 |
 | --- | --- | --- | --- |
-| `thinker-lab` | `thinker-lab:latest` | 常驻：nginx 443 + FastAPI + RME station + RME GUI | `docker compose up -d lab` |
+| `thinker-lab` | `thinker-lab:latest` | 常驻：nginx 443 + FastAPI + LabView 前端；RME 以外部 Gateway 为默认上游 | `docker compose up -d lab` |
 | `thinker-train` | `thinker-train:latest` | 按需：LeRobot 训练，只挂 dataset/output/model | `docker compose --profile train up -d train` |
-| `thinker-sim` | `thinker-sim:latest` | 按需：Isaac Sim + rme_sim_bridge | `docker compose --profile sim up -d sim` |
+| `thinker-sim` | `thinker-sim:latest` | 按需：Isaac Sim + RME Gateway Sim Adapter | `docker compose --profile sim up -d sim` |
 
-真机 `dex_bridge`（ROS2/SDK/串口/相机）原生运行在工控机，不是容器；LabView 经 station 代理连接。
+真机侧 RME Gateway + `dex_bridge`（ROS2/SDK/串口/相机）原生运行在工控机，不是容器；LabView 通过可配置的 Gateway 上游地址连接。仿真侧由 Sim Adapter 实现同一套北向契约。
 
-**多阶段构建说明：**
-- `thinker-lab`：node:20-alpine 构建 RME GUI → python:3.11-slim 安装依赖 → 最终镜像合并 nginx + supervisor + Python + Node + 静态文件（约 2GB）
+**多阶段构建说明（目标状态）：**
+- `thinker-lab`：python:3.11-slim 安装依赖 + nginx + LabView dist；不再构建 RME GUI、不再内置 station（过渡期保留 `RME_MODE=embedded` 兼容）
 - `thinker-train`：基于 `lerobot-gpu:latest`（约 20GB）
-- `thinker-sim`：基于 `isaac-lab:2.2.0`（约 30GB），镜像内固化 `ubt_sim` Python 包、Dex 消息包、pyzmq
+- `thinker-sim`：基于 `isaac-lab:2.2.0`（约 30GB），镜像内固化 Sim Gateway Adapter、Dex 消息包、pyzmq
 
 **网络安全：**
-- 内部服务绑定 127.0.0.1：app 8000、station 8090、RME GUI 静态、bridge 8081/8082/8083
+- 浏览器只访问 LabView 443；`/api/`、`/rme/`、`/rme-station/`、`/ws` 由 nginx 同源反代
+- RME Gateway 上游地址由 `RME_STATION_URL` / `RME_WS_URL` / `RME_GUI_URL` 配置
+- 真机 bridge 仅绑定 127.0.0.1 或可信内网，禁止直连绕过 Gateway
 - ingress 独占 443（HTTPS/WSS），对外不暴露内部端口
 - RME station 使用 beacon 旁听端口 45679 避免与 bridge 45678 冲突
+
+## 2.1 RME Gateway 统一设备网关方案（2026-12-10 新增）
+
+```text
+上层：LabView / RME GUI / 训练 / 推理 / 回放
+  ↓ RME Gateway API v1（HTTP + WebSocket）
+Gateway：设备发现 / capability / control / status / camera / action echo / lease / estop
+  ↓
+backend：真机 dex_bridge 或仿真 rme_sim_bridge
+```
+
+核心决策：
+- RME GUI 是客户端，不是驱动层；真正作为驱动层的是 Gateway / bridge
+- 真机与仿真实现同一北向契约，不要求同一份实现代码
+- Gate / lease / estop 下沉到 Gateway / bridge 公共入口
+- 录制 action 优先采用 Gateway 的 `action echo`，不再只依赖旁听 GUI 消息
+- 契约版本化为 `RME Gateway API v1`，变更需走评审与联调
 
 ## 3. 核心模块实现
 
@@ -100,8 +121,16 @@
 | 11 | 容器化端到端联调（设备发现/控制/录制/训练） | 完成 |
 | 12 | 训练→部署闭环（checkpoint rollout） | 完成 |
 | 13 | 扩展仿真 bridge 到 Walker S2 | 完成（17D body + gripper） |
-| 14 | HTTPS/WSS 彻底改造（RME 前端 ws→wss） | 待评估（需改 RME 构建产物） |
+| 14 | HTTPS/WSS 彻底改造（RME 前端 ws→wss） | 由 RME Gateway 同源反代替代，不再改 RME GUI 构建产物 |
 | 15 | 真机端到端联调（设备就位后） | 待做 |
+| 16 | 前端任务工作流框架 + 机器人添加/配置/连接/控制模块 | 完成 |
+| 17 | RME Gateway 模式与上游地址配置化 | 完成（embedded/external/sim + station/ws/gui URL） |
+| 18 | `/api/v1/rme/config` 配置接口与前端展示 | 完成 |
+| 19 | 仿真 Gateway Adapter 与 conformance test | 完成（GatewayGate + 契约测试） |
+| 20 | action echo 接入录制链路 | 完成（Recorder 优先 action_echo） |
+| 21 | LabView 镜像移除 RME 构建与 station 进程 | 完成（默认瘦身镜像 + `Dockerfile.embedded` 兼容） |
+| 22 | nginx 上游模板化（embedded/external/sim 动态反代） | 完成 |
+| 23 | per-robot `stationUrl` 请求级覆盖 | 完成 |
 
 ## 6. 验收记录（2026-12-09 ~ 2026-12-10）
 
@@ -118,14 +147,26 @@
 - 南向统一基础：`RobotTransport` 协议与 `StationTransport` 已抽象，`rme_bridge.py` 实现 ZMQ 5559/5560 ↔ station WS 双向转发，rollout 与 RME 共用 station 北向；`joint_map` 将 LeRobot 关节名转为 RME SDK 名，状态回读不再超时
 - `robot_bridge_rme/tests/test_transport.py`：6 项协议、映射、工厂与设备别名单测通过；`station` / `isaac` / `ros2` 三种 transport 均可由 `make_transport()` 构造，rollout 冒烟在工厂化后再次 PASS
 - Walker S2 仿真 bridge 基础接入：`joint_map_walker_s2.yaml` 覆盖 17D body 与 gripper 命令格式，`start_sim.sh`/`start_rme_bridge.sh` 增加 S2 分支；S2 dry-run 就绪，Dex rollout 回归 PASS；31D V4 手指仍待仿真侧扩展
+- 前端任务工作流框架：`WorkflowStepper` 四阶段 + 机器人添加/配置/连接/控制模块完成，`npm run build` 通过
+- RME Gateway 配置化：`RME_MODE` / `RME_STATION_URL` / `RME_WS_URL` / `RME_GUI_URL` 可配置，`/api/v1/rme/config` 与 `/api/v1/info.rme_mode` 返回生效值；前端连接诊断展示 Gateway 上游
+- nginx 动态反代：`nginx.conf.template` + `render-nginx.sh` 根据 `RME_MODE` 生成 embedded 静态 alias 或 external/sim 上游 proxy；默认模式已生成并通过 `nginx -t`
+- per-robot 上游覆盖：`/rme/status`、`/rme/devices`、`/rme/config` 支持 `station_url` / `ws_url` 查询参数，前端机器人配置中的 `stationUrl` 已接入请求；`/api/v1/rme/config?station_url=http://example.invalid:8090` 返回对应覆盖值
+- Gateway Gate 下沉：`rme_sim_bridge.py` 升级为 `GatewayGate`，统一校验消息格式、版本、控制类型、租约与 estop；仿真 status 增加 `actionEcho` / `lastCommand` / `gatewayGate`
+- 录制 action echo：`ActionCapture.capture_action_echo()` 与 `RmeRecorder` 接入 `action_echo`，`RecordStatus.action_source` 扩展为 `capture|action_echo|state_delta`
+- 镜像瘦身：默认 `Dockerfile` 不再构建/内置 RME；兼容镜像移至 `Dockerfile.embedded`，配套 `supervisord.slim.conf`
+- 测试：容器内 `7 passed, 1 skipped`（Gateway 契约 / 录制 / RME client），宿主机 SimGate 契约独立验证通过；`docker compose config`、Python `compileall`、`sh -n render-nginx.sh`、前端 `npm run build` 均通过
 - 静态复查：LFS 无待推送对象、子模块干净、Markdown 本地链接 0 断链、`git diff --check` 通过
 
 ## 7. 后续计划
 
-1. **南向执行层统一（具体 transport 已实现）**：`station` / `isaac` / `ros2` 三种 transport 与设备别名已落地，默认 `station` 已在仿真 rollout 验证；后续把 `isaac`/`ros2` 接入各自 bridge 主循环，并在真机与 Walker S2 上验证
-2. **S2 31D V4 手仿真**：17D body + gripper 已接入，后续扩展 S2 仿真 USD/action_process 以支持 V4 手指并验证 31D rollout
-3. **wss 改造**：与"不修改 RME 源码"约束冲突，需决策是否接受改构建产物
-4. **真机联调**：按 S2 → Dex → C1 → Pro 成熟度推进
+1. **RME Gateway 配置化**：增加 `RME_MODE` / `RME_STATION_URL` / `RME_WS_URL` / `RME_GUI_URL`，提供 `/api/v1/rme/config`；默认保持 `embedded`，目标切换为 `external`
+2. **Gate 下沉**：把 lease / estop / action 校验下沉到 Gateway / bridge 公共入口，LabView ControlGate 保留为第二层
+3. **仿真契约一致**：把 `rme_sim_bridge` 升级为 RME Gateway Sim Adapter，并增加 conformance test 同时覆盖真机、仿真、mock
+4. **Action Echo 录制**：Gateway 回传实际执行动作，录制直接消费 action echo，替换旁听式 action capture
+5. **镜像瘦身**：稳定 external 模式后，从 `thinker-lab` 移除 RME GUI 构建、station、node_modules 与 dist
+6. **南向 transport 深化**：`station` / `isaac` / `ros2` 三种 transport 已实现，后续接入各自 bridge 主循环并在真机与 S2 上验证
+7. **S2 31D V4 手仿真**：扩展仿真 USD/action_process 以支持 V4 手指并验证 31D rollout
+8. **真机联调**：按 S2 → Dex → C1 → Pro 成熟度推进
 
 ## 8. 接口版本约定
 

@@ -1,0 +1,36 @@
+{
+  "robot_id": "tienkung_dex_sim",
+  "display_name": "TienKung Dex 仿真",
+  "target": "sim",
+  "transport": "rme",
+  "execution_target": "sim",
+  "rme_model": "tienkung_dex",
+  "joint_config": "tienkung_dex_brainco_13",
+  "rme_device_id": "sim-tienkung-dex",
+  "hand_type": "brainco_6",
+  "action_dim": 13,
+  "joint_names": [
+    "right_shoulder_pitch",
+    "right_shoulder_roll",
+    "right_shoulder_yaw",
+    "right_elbow_pitch",
+    "right_wrist_yaw",
+    "right_wrist_pitch",
+    "right_wrist_roll",
+    "right_thumb_proximal",
+    "right_thumb_metacarpal",
+    "right_index_proximal",
+    "right_middle_proximal",
+    "right_ring_proximal",
+    "right_pinky_proximal"
+  ],
+  "camera_bindings": {
+    "head": "/ob_camera_head/color/image_raw",
+    "head_depth": "/ob_camera_head/depth/image_raw"
+  },
+  "safety_limits": {
+    "min": [-3.14, -3.14, -3.14, -3.14, -3.14, -3.14, -3.14, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "max": [3.14, 3.14, 3.14, 3.14, 3.14, 3.14, 3.14, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  },
+  "maturity": "dry_run"
+}
