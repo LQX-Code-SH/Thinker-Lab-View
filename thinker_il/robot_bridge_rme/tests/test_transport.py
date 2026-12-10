@@ -6,7 +6,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from command_map import grouped_action_to_rme  # noqa: E402
-from transport import RobotTransport, StationTransport, station_ws_url  # noqa: E402
+from transport import (  # noqa: E402
+    IsaacZmqTransport,
+    RobotTransport,
+    Ros2ZmqTransport,
+    StationTransport,
+    make_transport,
+    resolve_device_id,
+    station_ws_url,
+)
 
 
 def test_station_ws_url() -> None:
@@ -38,3 +46,30 @@ def test_grouped_action_to_rme_splits_arm_and_hand() -> None:
     assert [m["type"] for m in messages] == ["joint_targets", "hand_targets"]
     assert messages[0]["targets"] == {f"arm_{i}": 0.1 for i in range(7)}
     assert messages[1]["targets"] == [1, 500, 1000, 1, 500, 1000]
+
+
+def test_concrete_transports_implement_protocol() -> None:
+    assert isinstance(
+        IsaacZmqTransport("127.0.0.1", 5755, 5756), RobotTransport
+    )
+    assert isinstance(
+        Ros2ZmqTransport("127.0.0.1", 5559, 5560), RobotTransport
+    )
+
+
+def test_resolve_device_id() -> None:
+    assert resolve_device_id("tienkung_dex") == "sim-tienkung-dex"
+    assert resolve_device_id("tienkung_dex", "tienkung_dex") == "tienkung_dex"
+    assert resolve_device_id("unknown_robot") == "unknown_robot"
+
+
+def test_make_transport_factory() -> None:
+    config = {
+        "station_url": "http://127.0.0.1:8090",
+        "robot_id": "tienkung_dex",
+        "cmd_port": 5755,
+        "status_port": 5756,
+    }
+    assert isinstance(make_transport("station", config), StationTransport)
+    assert isinstance(make_transport("isaac", config), IsaacZmqTransport)
+    assert isinstance(make_transport("ros2", config), Ros2ZmqTransport)

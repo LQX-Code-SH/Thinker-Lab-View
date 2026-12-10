@@ -13,7 +13,7 @@ from typing import Any
 
 from command_map import action_to_rme, grouped_action_to_rme
 from state_map import rme_to_state
-from transport import StationTransport
+from transport import make_transport
 
 PROFILES = {
     "tienkung_dex": 13,
@@ -129,8 +129,20 @@ async def run(config: dict[str, Any]) -> int:
     dimension = PROFILES.get(robot_type, 13)
     names = sdk_joint_names(joint_names(config, dimension))
     device = str(os.environ.get("RME_DEVICE_ID") or config.get("device_id") or config.get("robot_id") or "tienkung_dex")
-    station = os.environ.get("RME_STATION_URL", "http://127.0.0.1:8090")
-    transport = StationTransport(station, device)
+    transport = make_transport(
+        os.environ.get("ROBOT_TRANSPORT", "station"),
+        {
+            "station_url": os.environ.get("RME_STATION_URL", "http://127.0.0.1:8090"),
+            "robot_id": robot_type,
+            "device_id": device,
+            "cmd_host": "127.0.0.1",
+            "cmd_port": int(config.get("zmq_cmd_port", 5559)),
+            "status_port": int(config.get("zmq_status_port", 5560)),
+            "joint_order": names,
+            "arm_count": len(config.get("right_arm_motor_ids") or []),
+            "hand_count": len(config.get("right_hand_action_joints") or []),
+        },
+    )
 
     context = zmq.asyncio.Context()
     cmd_socket = context.socket(zmq.SUB)
@@ -141,7 +153,7 @@ async def run(config: dict[str, Any]) -> int:
 
     try:
         await transport.connect()
-        print(f"RME shim 已连接 station: device={device}, station={station}", file=sys.stderr)
+        print(f"RME shim 已连接 transport={type(transport).__name__}: device={device}", file=sys.stderr)
         await asyncio.gather(
             _forward_actions(cmd_socket, transport, config, names),
             _forward_status(transport, status_socket, config, names),
