@@ -142,22 +142,34 @@ class SimulationService:
         return env
 
     async def status(self) -> SimulationStatus:
+        expected = settings.sim_ros_domain_id
         code, output = await self._run([
             "docker", "ps", "-a",
             "--filter", f"name=^/{self._name}$",
             "--format", "{{.Names}}\t{{.Status}}\t{{.Image}}",
         ])
         if code != 0:
-            return SimulationStatus(name=self._name, exists=False, running=False, status="unknown", detail=output)
+            return SimulationStatus(
+                name=self._name, exists=False, running=False, status="unknown",
+                detail=output, expected_ros_domain_id=expected,
+            )
         lines = [line for line in output.splitlines() if line.strip()]
         if not lines:
-            return SimulationStatus(name=self._name, exists=False, running=False, status="not_created")
+            return SimulationStatus(
+                name=self._name, exists=False, running=False, status="not_created",
+                expected_ros_domain_id=expected,
+            )
 
         parts = lines[0].split("\t")
         status_text = parts[1] if len(parts) > 1 else "unknown"
         image = parts[2] if len(parts) > 2 else ""
         container_running = status_text.startswith("Up ")
         env = await self._container_env()
+
+        # 契约 §5.1.1：从容器 env 读实际域值，读不到记 -1（未知），不猜 0。
+        raw_domain = env.get("ROS_DOMAIN_ID", "").strip()
+        ros_domain_id = int(raw_domain) if raw_domain.lstrip("-").isdigit() else -1
+        domain_isolated = container_running and ros_domain_id == expected
 
         session = await self._session_get("/status") if container_running else None
         if session is not None:
@@ -168,6 +180,11 @@ class SimulationService:
             session_running = container_running
             task = env.get("UBT_SIM_TASK", "")
             detail = "会话接口不可用，使用容器环境变量回退"
+
+        if container_running and not domain_isolated:
+            detail = (
+                f"{detail}；ROS 域隔离未生效（当前 {ros_domain_id}，要求 {expected}）"
+            ).strip("；")
 
         scene = self._scene_for_task(task)
         return SimulationStatus(
@@ -183,6 +200,9 @@ class SimulationService:
             robot_label=scene.robot_label if scene else "",
             transport=env.get("UBT_SIM_TRANSPORT", ""),
             detail=detail,
+            ros_domain_id=ros_domain_id,
+            expected_ros_domain_id=expected,
+            domain_isolated=domain_isolated,
         )
 
     async def _compose_up(self, scene: str) -> tuple[bool, str, str]:
@@ -194,10 +214,15 @@ class SimulationService:
         lines: list[str] = []
         if env_file.exists():
             for line in env_file.read_text(encoding="utf-8").splitlines():
-                if line.startswith("UBT_SIM_TASK=") or line.startswith("UBT_SIM_TRANSPORT="):
+                if line.startswith(("UBT_SIM_TASK=", "UBT_SIM_TRANSPORT=", "ROS_DOMAIN_ID=")):
                     continue
                 lines.append(line)
-        lines.extend([f"UBT_SIM_TASK={scene}", "UBT_SIM_TRANSPORT=rme"])
+        lines.extend([
+            f"UBT_SIM_TASK={scene}",
+            "UBT_SIM_TRANSPORT=rme",
+            # 契约 §5.1.1（P0 门禁）：域由后端决定，不继承宿主 .env，绝不回退到真机域 0。
+            f"ROS_DOMAIN_ID={settings.sim_ros_domain_id}",
+        ])
 
         handle = tempfile.NamedTemporaryFile(
             mode="w", suffix=".env", prefix="thinker-sim-", delete=False, encoding="utf-8"
@@ -224,6 +249,14 @@ class SimulationService:
         if scene is not None and scene not in SCENE_BY_TASK:
             return False, "validate", f"未知仿真场景: {scene}"
         current = await self.status()
+
+        # 契约 §5.1.1（P0）：容器已存在但域值不对时一律拒绝启动，
+        # 不做隐式重建；修复走 POST /simulation/container/recreate。
+        if current.exists and not current.ros_domain_id == current.expected_ros_domain_id:
+            return False, "domain-guard", (
+                f"仿真域隔离未生效（当前 {current.ros_domain_id}，要求 {current.expected_ros_domain_id}），"
+                "拒绝启动以免下发到真机同域；请先调用 POST /simulation/container/recreate 重建容器"
+            )
 
         if not current.exists:
             target = scene or (SCENES[0].task if not current.task else current.task)
@@ -269,6 +302,28 @@ class SimulationService:
             return False, stop_action, stop_output
         code, output = await self._run(["docker", "start", self._name])
         return code == 0, "container-restart", output or "docker restart completed"
+
+    async def recreate_container(self) -> tuple[bool, str, str]:
+        """强制重建容器，用于修复不可热改的 env（如 ROS_DOMAIN_ID）。
+
+        `docker start` 无法改写已存在容器的环境变量，只有 `compose up --force-recreate`
+        才能把域值纠正为 settings.sim_ros_domain_id。
+        """
+        current = await self.status()
+        target = current.task or SCENES[0].task
+        ok, action, output = await self._compose_up(target)
+        if not ok:
+            return ok, action, output
+        await self._wait_session()
+        after = await self.status()
+        if not after.domain_isolated:
+            return False, "container-recreate", (
+                f"容器已重建但域隔离仍未生效（当前 {after.ros_domain_id}，"
+                f"要求 {after.expected_ros_domain_id}）：{output}"
+            )
+        return True, "container-recreate", (
+            f"已按 {target} 重建，ROS_DOMAIN_ID={after.ros_domain_id}"
+        )
 
     async def logs(self, tail: int = 200) -> tuple[bool, str]:
         session_logs = await self._session_get("/logs", params={"tail": tail})

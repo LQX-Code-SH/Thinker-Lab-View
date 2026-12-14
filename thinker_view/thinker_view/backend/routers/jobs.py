@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from thinker_view.backend.schemas import JobCreateRequest, JobInfo, JobMetrics
+from thinker_view.backend.schemas import CheckpointInfo, JobCreateRequest, JobInfo, JobMetrics
 from thinker_view.backend.services.job_registry import job_registry
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -39,8 +39,11 @@ async def metrics(job_id: str) -> list[JobMetrics]:
 
 
 @router.get("/{job_id}/checkpoints")
-async def checkpoints(job_id: str) -> list[str]:
-    return job_registry.checkpoints(job_id)
+async def checkpoints(job_id: str, legacy: bool = False) -> list[CheckpointInfo] | list[str]:
+    """契约 §7.1：默认返回结构化 CheckpointInfo；`?legacy=true` 回退旧 string[]。"""
+    if legacy:
+        return job_registry.checkpoints(job_id)
+    return job_registry.checkpoint_infos(job_id)
 
 
 @router.post("/{job_id}/stop", response_model=JobInfo)

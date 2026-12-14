@@ -25,7 +25,7 @@ RME GUI / LabView 可像发现真机一样发现 `sim-tienkung-dex` 或 `sim-wal
 ## 仍待迁移
 
 - Walker S2 的 31D V4 手指仿真（当前只做 17D body + gripper）；Walker C1、TienKung Pro 的 RME sim bridge。
-- `play_trajectory` 在仿真桥接中返回不支持，仅 `joint_targets`/`hand_targets` 可用。
+- `play_trajectory` 已实现（`rme_sim_bridge.py:376,414`，需 `frames` 列表）；`hand_targets` 仍按机型 `command_format` 决定是否支持。
 - 真机链路依赖的 station 8090、ControlGate、nginx 443 单入口在仿真下只能验证协议连通与 GUI 发现，不能验证真实部署的隔离与鉴权边界。
 
 ## 仿真替代不了的部分

@@ -38,15 +38,8 @@ const pageComponents: Partial<Record<PageKey, React.ComponentType>> = {
   settings: Settings,
 };
 
-const legacyPages: Record<string, PageKey> = {
-  workspace: "robot",
-};
-
 function initialPage(): PageKey {
   const hash = window.location.hash.replace("#", "");
-  if (hash in legacyPages) {
-    return legacyPages[hash];
-  }
   return hash in pageTitles ? (hash as PageKey) : "home";
 }
 
@@ -59,6 +52,12 @@ export default function App() {
   useEffect(() => {
     window.location.hash = page;
   }, [page]);
+
+  useEffect(() => {
+    const onHashChange = () => setPage(initialPage());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   const PageComponent = pageComponents[page] ?? (() => null);
   const leaseState = lease?.state ?? status.lease;

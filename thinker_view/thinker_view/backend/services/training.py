@@ -5,9 +5,11 @@ from __future__ import annotations
 from thinker_view.backend.config import settings
 from thinker_view.backend.schemas import JobCreateRequest
 
+# 契约 §7.2：M1 是 TienKung Dex 仿真 + Inspire 主链路，
+# 原默认值指向 real + brainco 13d 配置，会直接训练失败或维度不符。
 DEFAULT_CONFIG = (
     "/thinker_il/scripts/train/tienkung_dex/configs/"
-    "train_config_tienkung_dex_real_pick_apple_brainco_13d.json"
+    "train_config_tienkung_dex_sim_pick_apple.json"
 )
 
 

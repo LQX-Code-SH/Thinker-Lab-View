@@ -11,7 +11,13 @@ from typing import Any, Awaitable, Callable
 from uuid import uuid4
 
 from thinker_view.backend.config import settings
-from thinker_view.backend.schemas import JobCreateRequest, JobInfo, JobMetrics, JobState
+from thinker_view.backend.schemas import (
+    CheckpointInfo,
+    JobCreateRequest,
+    JobInfo,
+    JobMetrics,
+    JobState,
+)
 from thinker_view.backend.services.training import build_command, with_container_prefix
 
 Publisher = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -132,13 +138,45 @@ class JobRegistry:
         return list(self._metrics.get(job_id, []))
 
     def checkpoints(self, job_id: str) -> list[str]:
+        """旧格式（契约 §7.1 的 legacy 兼容）：仅目录名。"""
+        return [info.name for info in self.checkpoint_infos(job_id)]
+
+    def checkpoint_infos(self, job_id: str) -> list[CheckpointInfo]:
+        """契约 §7.1：结构化 checkpoint，直接给前端 path / model，免手抄。
+
+        过滤约定的半成品目录（无 pretrained_model/config.json），避免评估时 404。
+        """
         job = self._jobs.get(job_id)
         if job is None:
             return []
         root = Path(job.output_dir) / "checkpoints"
         if not root.exists():
             return []
-        return sorted(path.name for path in root.iterdir() if path.is_dir())
+        model = Path(job.output_dir).name
+        infos: list[CheckpointInfo] = []
+        for path in root.iterdir():
+            if not path.is_dir():
+                continue
+            pretrained = path / "pretrained_model"
+            # 环境事实 #15：完整 checkpoint 判据是 config.json + model.safetensors 同时存在；
+            # save_checkpoint 直接写最终目录、无 tmp+rename，所以缺权重文件的目录是中断残留。
+            if not (pretrained / "config.json").is_file():
+                continue
+            if not (pretrained / "model.safetensors").is_file():
+                continue
+            step = int(path.name) if path.name.isdigit() else None
+            infos.append(
+                CheckpointInfo(
+                    name=path.name,
+                    path=str(pretrained),
+                    step=step,
+                    model=model,
+                    job_id=job_id,
+                    dataset=job.dataset,
+                    updated_at=datetime.fromtimestamp(path.stat().st_mtime),
+                )
+            )
+        return sorted(infos, key=lambda info: (info.step is None, info.step or 0))
 
     async def remove(self, job_id: str) -> bool:
         await self.stop(job_id)

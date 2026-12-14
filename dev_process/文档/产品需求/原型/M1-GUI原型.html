@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M1 GUI 原型 - TienKung Dex 仿真全流程</title>
+<style>
+  :root {
+    --bg: #0B1220; --panel: #111827; --border: rgba(255,255,255,.1);
+    --text: #E5E7EB; --muted: #9CA3AF; --accent: #06B6D4;
+    --ok: #34D399; --warn: #FBBF24; --err: #F87171;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 13px; }
+  .app { display: flex; min-height: 100vh; }
+  .sidebar { width: 224px; flex-shrink: 0; background: rgba(17,24,39,.7); border-right: 1px solid var(--border); padding: 16px 12px; position: fixed; top: 0; bottom: 0; }
+  .brand { font-size: 15px; font-weight: 600; padding: 6px 10px 14px; color: #fff; }
+  .brand span { color: var(--accent); }
+  .nav-label { font-size: 10px; color: var(--muted); padding: 12px 10px 6px; letter-spacing: .1em; }
+  .nav-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); padding: 9px 10px; border-radius: 6px; cursor: pointer; margin-bottom: 2px; font-size: 13px; }
+  .nav-item:hover { background: rgba(255,255,255,.05); color: #fff; }
+  .nav-item.on { background: linear-gradient(90deg, rgba(6,182,212,.22), rgba(6,182,212,.06)); color: #fff; }
+  .main { margin-left: 224px; flex: 1; padding: 20px 24px 40px; }
+  .topbar { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.02); margin-bottom: 18px; }
+  .topbar .spacer { flex: 1; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+  .grid { display: grid; gap: 14px; }
+  .cols-2 { grid-template-columns: 320px 1fr; }
+  .cols-3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 1000px) { .cols-2, .cols-3 { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 14px; }
+  .card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+  input, select { width: 100%; background: rgba(0,0,0,.3); border: 1px solid var(--border); border-radius: 5px; color: var(--text); padding: 7px 9px; font-size: 12px; }
+  button { border: 1px solid var(--border); background: rgba(255,255,255,.04); color: var(--text); border-radius: 5px; padding: 7px 12px; cursor: pointer; font-size: 12px; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: rgba(6,182,212,.16); border-color: rgba(6,182,212,.5); color: #A5F3FC; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .badge { font-size: 10px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.ok { color: var(--ok); border-color: rgba(52,211,153,.4); }
+  .badge.warn { color: var(--warn); border-color: rgba(251,191,36,.4); }
+  .badge.run { color: var(--accent); border-color: rgba(6,182,212,.5); }
+  .kv { display: flex; justify-content: space-between; font-size: 11px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+  .kv span:first-child { color: var(--muted); }
+  .log { background: #05080F; border-radius: 5px; padding: 10px; font-family: ui-monospace, monospace; font-size: 10px; color: #86EFAC; height: 120px; overflow: auto; line-height: 1.6; }
+  .episodes { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+  .episodes button { padding: 6px 0; font-size: 9px; }
+  .chart { height: 130px; border: 1px solid var(--border); border-radius: 5px; background: #05080F; position: relative; overflow: hidden; }
+  .chart svg { width: 100%; height: 100%; }
+  .ckpt { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 4px; background: rgba(255,255,255,.03); font-size: 11px; margin-bottom: 4px; cursor: pointer; }
+  .ckpt.sel { background: rgba(6,182,212,.14); color: #A5F3FC; }
+  .note { font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 10px; }
+  .demo { font-size: 10px; color: var(--warn); border: 1px dashed rgba(251,191,36,.4); padding: 6px 8px; border-radius: 4px; margin-bottom: 12px; }
+  .flow { display: flex; gap: 6px; align-items: center; font-size: 10px; color: var(--muted); margin-bottom: 16px; flex-wrap: wrap; }
+  .flow b { color: var(--accent); font-weight: 500; }
+  .empty { color: var(--muted); font-size: 11px; padding: 18px; text-align: center; border: 1px dashed var(--border); border-radius: 5px; }
+  .section { display: none; }
+  .section.on { display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">Thinker<span>LabView</span> · M1 原型</div>
+    <div class="nav-label">主流程</div>
+    <button class="nav-item" data-page="sim">仿真管理</button>
+    <button class="nav-item" data-page="data">数据采集</button>
+    <button class="nav-item" data-page="train">训练中心</button>
+    <button class="nav-item" data-page="deploy">部署推理</button>
+    <div class="nav-label">说明</div>
+    <div style="font-size:10px;color:var(--muted);padding:6px 10px;line-height:1.6;">
+      这是方案汇报用原型。<br>点击各页体验状态流转，数据为演示模拟，交互逻辑对应真实 API。
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <span class="badge run">链路：tienkung_dex / sim</span>
+      <span class="badge" id="globalSim">仿真未运行</span>
+      <span class="spacer"></span>
+      <span style="font-size:11px;color:var(--muted)">M1 范围 · 仿真专用 · 不触及真机</span>
+    </div>
+
+    <div class="flow">
+      打通链路：<b>启动仿真</b> → <b>采集轨迹</b> → <b>转换数据集</b> → <b>训练</b> → <b>checkpoint</b> → <b>部署/回放</b>
+    </div>
+
+    <!-- 仿真管理 -->
+    <section class="section on" id="sec-sim">
+      <h1>仿真管理</h1>
+      <p class="sub">TienKung Dex 场景一键启停与仿真数据采集</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3>场景与采集</h3>
+          <label>仿真任务
+            <select id="scene"><option>UBTSim-TienkungDex-Parlor-v0</option><option>UBTSim-TienkungDex-Brainco-Parlor-v0（M2）</option></select>
+          </label>
+          <label>采集批次
+            <input id="batch" value="20" type="number">
+          </label>
+          <div class="row">
+            <button class="primary" id="btnSim" onclick="toggleSim()">启动场景</button>
+            <button onclick="collect()" id="btnCollect" disabled>采集轨迹</button>
+          </div>
+          <div class="note">采集产物：dataset/tienkung_dex/&lt;epoch&gt;/trajectory.hdf5，转换后进入数据集列表。</div>
+        </div>
+        <div class="card">
+          <h3>运行状态</h3>
+          <div class="kv"><span>场景进程</span><span id="simState">未启动</span></div>
+          <div class="kv"><span>ZMQ 桥端口</span><span>5755 / 5756 / 5757 / 5758</span></div>
+          <div class="kv"><span>已采集轨迹</span><span id="collectCount">0 条</span></div>
+          <div class="kv"><span>数据集状态</span><span id="dsState">未生成</span></div>
+          <h3 style="margin-top:16px">实时日志</h3>
+          <div class="log" id="simLog">[ready] 等待启动仿真场景…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 数据采集 -->
+    <section class="section" id="sec-data">
+      <h1>数据采集</h1>
+      <p class="sub">数据集列表来自仿真采集产物，非硬编码</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3>数据集列表</h3>
+          <div id="datasetList"><div class="empty">尚无数据集，请先在仿真管理页采集并转换轨迹</div></div>
+        </div>
+        <div class="card">
+          <h3>Episode 时间轴</h3>
+          <div class="episodes" id="episodeGrid"></div>
+          <div class="note" id="datasetMeta">选择数据集后显示元信息：fps、episode 数、帧数、action 维度、相机配置。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 训练中心 -->
+    <section class="section" id="sec-train">
+      <h1>训练中心</h1>
+      <p class="sub">数据集、日志、曲线、checkpoint 全部来自真实训练任务</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3>训练配置</h3>
+          <label>数据集（来自采集产物）
+            <select id="trainDs"><option value="">— 请先生成数据集 —</option></select>
+          </label>
+          <label>总步数<input id="steps" value="60000" type="number"></label>
+          <label>保存间隔<input id="saveFreq" value="5000" type="number"></label>
+          <div class="row">
+            <button class="primary" id="btnTrain" onclick="startTrain()" disabled>启动训练</button>
+            <button onclick="stopTrain()" id="btnStop" disabled>停止</button>
+          </div>
+          <div class="note">配置：train_config_tienkung_dex_sim_pick_apple.json · 输出 /thinker_il/model/</div>
+        </div>
+        <div class="card">
+          <h3>实时日志</h3>
+          <div class="log" id="trainLog">[ready] 等待训练任务启动…</div>
+          <h3 style="margin-top:14px">Loss 曲线（真实任务数据）</h3>
+          <div class="chart" id="chart"><svg viewBox="0 0 400 130" preserveAspectRatio="none"><polyline id="lossLine" points="" fill="none" stroke="#06B6D4" stroke-width="2"/></svg></div>
+          <h3 style="margin-top:14px">Checkpoint</h3>
+          <div id="ckptList"><div class="empty">训练启动后列出真实 checkpoint</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 部署推理 -->
+    <section class="section" id="sec-deploy">
+      <h1>部署推理</h1>
+      <p class="sub">仿真 rollout 与回放；checkpoint 直接来自训练产物，无需手抄路径</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3>策略与运行模式</h3>
+          <label>Checkpoint（来自训练任务）
+            <select id="deployCkpt"><option value="">— 请先完成训练 —</option></select>
+          </label>
+          <div class="row">
+            <button class="primary" onclick="startRollout()" id="btnRollout" disabled>启动仿真 rollout</button>
+            <button onclick="startReplay()" id="btnReplay" disabled>回放 episode</button>
+          </div>
+          <div class="note">M1 仅仿真部署，不连接真机。真机 I/O 属于 M3。</div>
+        </div>
+        <div class="card">
+          <h3>运行状态</h3>
+          <div class="kv"><span>运行实例</span><span id="runtimeState">0 个</span></div>
+          <div class="kv"><span>目标环境</span><span>Isaac Sim · tienkung_dex</span></div>
+          <div class="kv"><span>策略来源</span><span id="policySource">—</span></div>
+          <h3 style="margin-top:16px">实时日志</h3>
+          <div class="log" id="deployLog">[ready] 等待部署任务启动…</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  const S = { sim: false, collected: 0, dataset: false, training: false, checkpoints: [], deployed: false };
+  const $ = id => document.getElementById(id);
+  document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.section').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    $('sec-' + b.dataset.page).classList.add('on');
+  });
+  document.querySelector('.nav-item').classList.add('on');
+
+  function log(el, line) { el.innerHTML += '\n' + line; el.scrollTop = el.scrollHeight; }
+
+  function toggleSim() {
+    S.sim = !S.sim;
+    $('btnSim').textContent = S.sim ? '停止场景' : '启动场景';
+    $('btnCollect').disabled = !S.sim;
+    $('simState').textContent = S.sim ? '运行中' : '未启动';
+    $('globalSim').textContent = S.sim ? '仿真运行中' : '仿真未运行';
+    $('globalSim').className = 'badge ' + (S.sim ? 'run' : '');
+    log($('simLog'), S.sim ? '[ok] 场景已启动，任务 UBTSim-TienkungDex-Parlor-v0' : '[info] 场景已停止');
+  }
+
+  function collect() {
+    S.collected++;
+    $('collectCount').textContent = S.collected + ' 条';
+    $('dsState').textContent = '待转换';
+    log($('simLog'), '[ok] 采集完成 trajectory.hdf5（批次 ' + $('batch').value + '）');
+    if (!S.dataset) {
+      S.dataset = true;
+      $('datasetList').innerHTML = '<div class="ckpt sel" onclick="selectDataset()">tienkung_dex_sim_pick_apple <span class="badge ok">v3.0</span></div>';
+      $('episodeGrid').innerHTML = Array.from({length:32},(_,i)=>'<button>'+i.toString().padStart(2,'0')+'</button>').join('');
+      $('datasetMeta').textContent = 'fps 30 · 32 episodes · 16956 frames · action 13 维 · head 640×360';
+      const opt = document.createElement('option');
+      opt.value = 'tienkung_dex_sim_pick_apple';
+      opt.textContent = 'tienkung_dex_sim_pick_apple';
+      $('trainDs').appendChild(opt);
+      $('btnTrain').disabled = false;
+    }
+  }
+
+  function selectDataset() {}
+
+  let timer = null, step = 0;
+  function startTrain() {
+    if (!$('trainDs').value) return;
+    S.training = true;
+    $('btnTrain').disabled = true; $('btnStop').disabled = false;
+    $('ckptList').innerHTML = '';
+    log($('trainLog'), '[ok] 训练已启动，数据集 ' + $('trainDs').value);
+    timer = setInterval(() => {
+      step++;
+      const loss = (0.5 * Math.exp(-step / 6)).toFixed(3);
+      log($('trainLog'), '[step ' + (step*5000) + '] loss=' + loss);
+      const points = Array.from({length:step}, (_,i) => (i/(step||1))*400 + ',' + (10 + 110*(1-Math.exp(-(i+1)/6)) / (1-Math.exp(-step/6)||1))).join(' ');
+      $('lossLine').setAttribute('points', points);
+      if (step % 2 === 0 && S.checkpoints.length < 4) {
+        const ck = String(step*5000).padStart(6,'0');
+        S.checkpoints.push(ck);
+        $('ckptList').innerHTML = S.checkpoints.map(c => '<div class="ckpt" onclick="pickCkpt(this,\''+c+'\')">checkpoints/'+c+' <span class="badge ok">可用</span></div>').join('');
+        const opt = document.createElement('option');
+        opt.value = ck; opt.textContent = 'checkpoints/' + ck;
+        $('deployCkpt').appendChild(opt);
+        $('btnRollout').disabled = false; $('btnReplay').disabled = false;
+      }
+      if (step >= 12) stopTrain();
+    }, 600);
+  }
+
+  function stopTrain() {
+    clearInterval(timer); S.training = false;
+    $('btnStop').disabled = true;
+    $('btnTrain').disabled = false;
+    log($('trainLog'), '[ok] 训练结束，共 ' + S.checkpoints.length + ' 个 checkpoint');
+  }
+
+  function pickCkpt(el, ck) {
+    document.querySelectorAll('.ckpt').forEach(x => x.classList.remove('sel'));
+    el.classList.add('sel');
+    $('deployCkpt').value = ck;
+  }
+
+  function startRollout() {
+    $('runtimeState').textContent = '1 个';
+    $('policySource').textContent = 'checkpoints/' + $('deployCkpt').value;
+    log($('deployLog'), '[ok] 仿真 rollout 已启动，策略 checkpoints/' + $('deployCkpt').value);
+    log($('deployLog'), '[info] 仅仿真环境，未连接真机');
+  }
+
+  function startReplay() {
+    log($('deployLog'), '[ok] 回放 episode 000（trajectory.hdf5 → playback_tienkung_dex.py）');
+  }
+</script>
+</body>
+</html>

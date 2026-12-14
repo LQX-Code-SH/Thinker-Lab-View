@@ -205,11 +205,30 @@ export interface JobMetrics {
   grad_norm: number | null;
 }
 
+export interface CheckpointInfo {
+  name: string;
+  path: string;
+  step: number | null;
+  model: string;
+  job_id: string;
+  dataset: string;
+  updated_at: string;
+}
+
+export interface TrainingConfig {
+  path: string;
+  name: string;
+  target: "sim" | "real";
+  hand_type: string;
+  action_dim: number | null;
+  steps_default: number | null;
+}
+
 export interface RuntimeStatus {
   runtime_id: string;
   robot_id: string;
   mode: string;
-  state: "starting" | "running" | "stopped" | "failed";
+  state: "starting" | "running" | "succeeded" | "stopped" | "failed";
   policy_ref: string;
   started_at: string;
   error: string | null;

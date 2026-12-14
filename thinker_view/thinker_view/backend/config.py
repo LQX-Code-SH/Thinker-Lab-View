@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     sim_compose_file: str = Field(default="/workspace/docker-compose.yml")
     sim_env_file: str = Field(default="/workspace/.env")
     sim_session_url: str = Field(default="http://127.0.0.1:8091")
+    # M1 契约 §5.1.1（P0）：仿真必须与真机隔离。真机默认域 0，仿真默认 146，
+    # 由后端显式注入，绝不回退宿主环境变量。
+    sim_ros_domain_id: int = Field(default=146)
+    sim_dataset_dir: Path = Field(default=Path("/thinker_sim/dataset"))
+    train_config_dir: Path = Field(default=Path("/thinker_il/scripts/train/tienkung_dex/configs"))
 
     log_queue_size: int = Field(default=1000)
     event_queue_size: int = Field(default=256)

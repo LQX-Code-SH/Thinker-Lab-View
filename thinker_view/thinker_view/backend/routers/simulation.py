@@ -38,6 +38,16 @@ async def container_restart() -> SimulationActionResult:
     return SimulationActionResult(ok=ok, action=action, output=output)
 
 
+@router.post("/container/recreate", response_model=SimulationActionResult)
+async def container_recreate() -> SimulationActionResult:
+    """契约 §5.1.1：`docker start` 改不了已存在容器的 env，
+
+    域隔离未生效时用本接口强制重建（compose up --force-recreate）。
+    """
+    ok, action, output = await simulation_service.recreate_container()
+    return SimulationActionResult(ok=ok, action=action, output=output)
+
+
 @router.post("/start", response_model=SimulationActionResult)
 async def start(scene: str | None = None) -> SimulationActionResult:
     ok, action, output = await simulation_service.start(scene)

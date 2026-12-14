@@ -1,4 +1,4 @@
-import { Cpu, Database, GitBranch, LayoutDashboard, Rocket, Settings2, Workflow } from "lucide-react";
+import { Cpu, Database, GitBranch, LayoutDashboard, Rocket, Settings2, Siren, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type PageKey =
@@ -24,6 +24,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     items: [
       { key: "home", label: "首页", icon: LayoutDashboard, hint: "任务工作流总览" },
       { key: "robot", label: "机器人", icon: Workflow, hint: "配置 / 连接 / 控制" },
+      { key: "workspace", label: "工作台", icon: Siren, hint: "遥操作 / 录制 / 急停" },
       { key: "datasets", label: "数据采集", icon: Database, hint: "录制与 LeRobot v3" },
       { key: "training", label: "策略训练", icon: GitBranch, hint: "任务 / 曲线 / ckpt" },
       { key: "deployment", label: "部署推理", icon: Rocket, hint: "rollout / 常驻" },

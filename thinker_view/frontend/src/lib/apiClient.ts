@@ -10,20 +10,30 @@ export class ApiError extends Error {
   }
 }
 
+async function assertOk(response: Response): Promise<void> {
+  if (response.ok) return;
+  const detail = await response.text();
+  throw new ApiError(detail || `请求失败: ${response.status}`, response.status);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,
   });
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new ApiError(detail || `请求失败: ${response.status}`, response.status);
-  }
+  await assertOk(response);
   return response.json() as Promise<T>;
+}
+
+async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(`${BASE}${path}`, { signal });
+  await assertOk(response);
+  return response.blob();
 }
 
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
+  getBlob: (path: string, signal?: AbortSignal) => requestBlob(path, signal),
   post: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) =>

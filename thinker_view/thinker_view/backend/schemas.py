@@ -107,6 +107,12 @@ class SimulationStatus(BaseModel):
     robot_label: str = ""
     transport: str = ""
     detail: str = ""
+    # 契约 §5.1.1：仿真 ROS 域。-1 表示未知（容器不存在或 env 未读到）。
+    ros_domain_id: int = -1
+    # 期望域，供前端直观对比"当前域 / 要求域"。
+    expected_ros_domain_id: int = 146
+    # 域隔离是否通过：容器存在且当前域 == 期望域。P0 门禁字段。
+    domain_isolated: bool = False
 
 
 class SimulationActionResult(BaseModel):
@@ -169,6 +175,63 @@ class JobMetrics(BaseModel):
     grad_norm: float | None = None
 
 
+TaskKind = Literal["train", "collect", "convert", "eval"]
+TaskState = Literal["queued", "running", "succeeded", "failed", "stopped"]
+
+
+class TaskCounters(BaseModel):
+    """仅 collect/convert 有值；done = 已尝试集数，failed 单独计。"""
+
+    done: int = 0
+    total: int = 0
+    failed: int = 0
+
+
+class TaskArtifacts(BaseModel):
+    output_dir: str | None = None
+    dataset: str | None = None
+    checkpoints: list[str] = Field(default_factory=list)
+    results_path: str | None = None
+
+
+class TaskInfo(BaseModel):
+    """契约 §4：采集/转换/评估共用的任务视图（train 仍用 JobInfo）。"""
+
+    task_id: str
+    kind: TaskKind
+    state: TaskState
+    stage: str = ""
+    progress: float = -1.0  # 0~1；-1 表示不可估算
+    created_at: datetime
+    updated_at: datetime
+    error: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    artifacts: TaskArtifacts = Field(default_factory=TaskArtifacts)
+    counters: TaskCounters | None = None
+
+
+class CollectRequest(BaseModel):
+    """契约 §5.1：包装 save_data.sh --batch <episodes>。"""
+
+    task: str = "UBTSim-TienkungDex-Parlor-v0"
+    episodes: int = 20
+    variant: Literal["inspire", "brainco"] = "inspire"
+    randomize_apple: bool = False
+    output_dir: str | None = None
+
+
+class CheckpointInfo(BaseModel):
+    """契约 §7.1：替代旧的 string[]，让前端无需拼路径或手抄。"""
+
+    name: str
+    path: str  # 指向 .../checkpoints/<name>/pretrained_model
+    step: int | None = None  # 目录名可解析为步数时给出，"last" 等为 None
+    model: str  # /thinker_il/model 下一级目录名，供 POST /eval 的 model 参数
+    job_id: str
+    dataset: str
+    updated_at: datetime
+
+
 class DeployRequest(BaseModel):
     robot_id: str
     policy_ref: str
@@ -183,7 +246,9 @@ class RuntimeStatus(BaseModel):
     runtime_id: str
     robot_id: str
     mode: str
-    state: Literal["starting", "running", "stopped", "failed"]
+    # succeeded：正常退出（退出码 0）；stopped：人工停止；failed：异常退出。
+    # inference_service._pump 实际会产出 succeeded，缺该枚举会导致 response_model 校验 500。
+    state: Literal["starting", "running", "succeeded", "stopped", "failed"]
     policy_ref: str
     started_at: datetime
     error: str | None = None
