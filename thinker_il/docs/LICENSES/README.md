@@ -55,7 +55,7 @@ licensed under the Apache License 2.0:
 
 - Every file under `thinker_sim/assets/robots/`, including robot URDF
   descriptions (`walker_s2/s2.urdf`, `tienkung_pro/tienkung_pro_with_hands.urdf`),
-  robot USD models (`walker_s2/s2_v1.usd`, `walker_s2/s2_v1back.usd`,
+  robot USD models (`walker_s2/s2_v1.usd`,
   `tienkung_pro/tienkung_pro_v2.usd`), and all associated textures and SubUSD
   files;
 - `thinker_sim/teleoperation/control/tienkung_pro/right_arm.urdf`;
