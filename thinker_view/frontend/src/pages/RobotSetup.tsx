@@ -32,6 +32,9 @@ import type {
 
 type Notice = { kind: "success" | "error" | "info"; text: string } | null;
 
+const M1_DISABLE_REAL_CONTROL = true;
+const M1_DISABLED_NOTICE = "M1 仿真阶段禁用真机租约与非急停控制接口，M3 真机阶段启用";
+
 const controlCommands = [
   { type: "stop", label: "停止" },
   { type: "enable", label: "使能" },
@@ -164,7 +167,6 @@ export default function RobotSetup() {
   const [rmeCapabilities, setRmeCapabilities] = useState<RmeCapabilities | null>(null);
   const [rmeConnected, setRmeConnected] = useState(false);
   const [recordStatus, setRecordStatus] = useState<RecordStatus | null>(null);
-  const autoLeaseRef = useRef(false);
 
   const selected = robots.find((robot) => robot.id === selectedId) ?? robots[0] ?? null;
   const selectedStatus = selected ? statuses[selected.id] ?? disconnectedStatus(selected) : disconnectedStatus();
@@ -229,16 +231,13 @@ export default function RobotSetup() {
     const devicePath = selected.stationUrl
       ? `/rme/devices?station_url=${encodeURIComponent(selected.stationUrl)}`
       : "/rme/devices";
-    const [deviceList, serviceMap, leaseInfo] = await Promise.all([
+    const [deviceList, serviceMap] = await Promise.all([
       api.get<RmeDevice[]>(devicePath).catch(() => []),
       api.get<Record<string, boolean>>("/rme/services").catch(() => null),
-      api
-        .get<LeaseInfo>(`/rme/lease?robot_id=${encodeURIComponent(leaseRobotId)}`)
-        .catch(() => null),
     ]);
     setDevices(Array.isArray(deviceList) ? deviceList : []);
     setServices(serviceMap);
-    setLease(leaseInfo);
+    setLease(null);
     await refreshStatuses(robots);
   }, [refreshStatuses, robots, selected]);
 
@@ -280,15 +279,11 @@ export default function RobotSetup() {
         const stationQuery = selected.stationUrl
           ? `&station_url=${encodeURIComponent(selected.stationUrl)}`
           : "";
-        const [status, leaseInfo] = await Promise.all([
-          api.get<RobotStatus>(
-            `/rme/status?robot_id=${encodeURIComponent(selected.deviceId)}${stationQuery}`,
-          ),
-          api.get<LeaseInfo>(`/rme/lease?robot_id=${encodeURIComponent(leaseRobotId)}`),
-        ]);
+        const status = await api.get<RobotStatus>(
+          `/rme/status?robot_id=${encodeURIComponent(selected.deviceId)}${stationQuery}`,
+        );
         if (cancelled) return;
         setStatuses((current) => ({ ...current, [selected.id]: status }));
-        setLease(leaseInfo);
       } catch {
         // keep the last known state on transient polling failures
       }
@@ -297,52 +292,7 @@ export default function RobotSetup() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [leaseRobotId, selected?.deviceId, selected?.id, selected?.stationUrl]);
-
-  useEffect(() => {
-    if (!selected || !serviceOnline || estopped || autoLeaseRef.current) return;
-    if (lease?.owner === ownerId && lease?.gate_allowed) return;
-    if (lease?.state && lease.state !== "idle") return;
-    if (lease?.can_control === false) return;
-    autoLeaseRef.current = true;
-    void api.post<LeaseInfo>("/rme/lease/acquire", {
-      robot_id: leaseRobotId,
-      owner: ownerId,
-      state: "rme_control",
-    }).then(() => refresh()).finally(() => {
-      autoLeaseRef.current = false;
-    });
-  }, [
-    estopped,
-    lease?.can_control,
-    lease?.gate_allowed,
-    lease?.owner,
-    lease?.state,
-    leaseRobotId,
-    ownerId,
-    refresh,
-    selected,
-    serviceOnline,
-  ]);
-
-  useEffect(() => {
-    if (!selected || !statuses[selected.id] || !leaseHeld || serviceOnline) return;
-    void api.post<LeaseInfo>("/rme/lease/release", {
-      robot_id: leaseRobotId,
-      owner: ownerId,
-    }).then(() => refresh());
-  }, [leaseHeld, leaseRobotId, ownerId, refresh, selected, serviceOnline, statuses]);
-
-  useEffect(() => {
-    if (!selected || !leaseHeld || !serviceOnline) return;
-    const timer = window.setInterval(() => {
-      void api.post<LeaseInfo>("/rme/lease/heartbeat", {
-        robot_id: leaseRobotId,
-        owner: ownerId,
-      }).catch(() => undefined);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [leaseHeld, leaseRobotId, ownerId, selected, serviceOnline]);
+  }, [selected?.deviceId, selected?.id, selected?.stationUrl]);
 
   function handleAddRobot(robot: RobotDeviceConfig) {
     addRobot(robot);
@@ -365,59 +315,15 @@ export default function RobotSetup() {
   }
 
   function acquireLease() {
-    if (!selected) {
-      return;
-    }
-    void execute(
-      "acquire",
-      async () => {
-        await api.post<LeaseInfo>("/rme/lease/acquire", {
-          robot_id: leaseRobotId,
-          owner: ownerId,
-          state: "rme_control",
-        });
-        await refresh();
-      },
-      "已获取 rme_control 租约",
-    );
+    setNotice({ kind: "info", text: M1_DISABLED_NOTICE });
   }
 
   function releaseLease() {
-    if (!selected) {
-      return;
-    }
-    void execute(
-      "release",
-      async () => {
-        await api.post<LeaseInfo>("/rme/lease/release", {
-          robot_id: leaseRobotId,
-          owner: ownerId,
-        });
-        await refresh();
-      },
-      "已释放控制租约",
-    );
+    setNotice({ kind: "info", text: M1_DISABLED_NOTICE });
   }
 
   function takeoverLease() {
-    if (!selected) {
-      return;
-    }
-    if (!window.confirm("当前控制权由其他客户端持有，确认接管？接管后对方控制命令会被拦截。")) {
-      return;
-    }
-    void execute(
-      "takeover",
-      async () => {
-        await api.post<LeaseInfo>("/rme/lease/takeover", {
-          robot_id: leaseRobotId,
-          owner: ownerId,
-          state: "rme_control",
-        });
-        await refresh();
-      },
-      "已接管控制权",
-    );
+    setNotice({ kind: "info", text: M1_DISABLED_NOTICE });
   }
 
   function toggleEstop() {
@@ -473,21 +379,7 @@ export default function RobotSetup() {
   }
 
   function precheck(type: string) {
-    if (!selected) {
-      return;
-    }
-    void execute(
-      `precheck-${type}`,
-      async () => {
-        const decision = await api.post<GateDecision>("/rme/control", {
-          robot_id: leaseRobotId,
-          owner: ownerId,
-          message: { type },
-        });
-        setGateResult(decision);
-      },
-      "ControlGate 预检完成",
-    );
+    setNotice({ kind: "info", text: M1_DISABLED_NOTICE });
   }
 
   return (
@@ -577,6 +469,7 @@ export default function RobotSetup() {
               {serviceOnline ? "RME 在线" : "RME 离线"}
             </Badge>
             <Badge variant={estopped ? "danger" : "success"}>{estopped ? "ESTOP" : "安全"}</Badge>
+            {M1_DISABLE_REAL_CONTROL && <Badge variant="muted">M1：真机租约/控制接口禁用</Badge>}
             <Badge variant={estopped ? "danger" : leaseHeld ? "success" : leaseOwnedByOther ? "warning" : "muted"}>
               {estopped ? "控制权锁定" : leaseHeld ? "控制权：本人" : leaseOwnedByOther ? "控制权：他人占用" : "控制权：空闲"}
             </Badge>
@@ -630,7 +523,7 @@ export default function RobotSetup() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {leaseOwnedByOther && (
-                  <Button size="sm" variant="outline" onClick={takeoverLease} disabled={busy === "takeover" || estopped}>
+                  <Button size="sm" variant="outline" onClick={takeoverLease} disabled={busy === "takeover" || estopped || M1_DISABLE_REAL_CONTROL}>
                     接管控制
                   </Button>
                 )}
@@ -727,7 +620,7 @@ export default function RobotSetup() {
                   size="sm"
                   variant="outline"
                   onClick={startRecording}
-                  disabled={!selected || !leaseHeld || recordStatus?.recording || busy !== null}
+                  disabled={!selected || !leaseHeld || recordStatus?.recording || busy !== null || M1_DISABLE_REAL_CONTROL}
                 >
                   开始录制
                 </Button>
@@ -798,7 +691,7 @@ export default function RobotSetup() {
             <p className="meta-label mb-2">ControlGate 命令预检</p>
             <div className="flex flex-wrap gap-2">
               {controlCommands.map((command) => (
-                <Button key={command.type} size="sm" variant="outline" disabled={!leaseHeld || busy === `precheck-${command.type}`} onClick={() => precheck(command.type)}>
+                <Button key={command.type} size="sm" variant="outline" disabled={!leaseHeld || busy === `precheck-${command.type}` || M1_DISABLE_REAL_CONTROL} onClick={() => precheck(command.type)}>
                   {command.label}
                 </Button>
               ))}

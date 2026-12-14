@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from thinker_view.backend.schemas import SimulationActionResult, SimulationOption, SimulationStatus
+from thinker_view.backend.schemas import (
+    CollectRequest,
+    SimulationActionResult,
+    SimulationOption,
+    SimulationStatus,
+    TaskInfo,
+)
+from thinker_view.backend.services.collect_service import collect_service
 from thinker_view.backend.services.simulation_service import simulation_service
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
@@ -64,3 +71,33 @@ async def stop() -> SimulationActionResult:
 async def logs(tail: int = 200) -> dict[str, object]:
     ok, output = await simulation_service.logs(tail)
     return {"ok": ok, "logs": output}
+
+
+# ---------------------------------------------------------------- 采集（契约 §5.1）
+@router.post("/collect", response_model=TaskInfo)
+async def collect_start(request: CollectRequest) -> TaskInfo:
+    """包装 `save_data.sh --batch <episodes>`；场景未运行或域未隔离时拒绝。"""
+    task, error = await collect_service.start(request)
+    if task is None:
+        # 参数越界 422，其余前置条件冲突 409（契约 §5.1 错误表）
+        status_code = 422 if (error or "").startswith("集数须在") else 409
+        raise HTTPException(status_code=status_code, detail=error or "采集启动失败")
+    return task
+
+
+@router.get("/collect/{task_id}", response_model=TaskInfo)
+async def collect_status(task_id: str) -> TaskInfo:
+    task = collect_service.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"采集任务不存在: {task_id}")
+    return task
+
+
+@router.post("/collect/{task_id}/stop", response_model=TaskInfo)
+async def collect_stop(task_id: str) -> TaskInfo:
+    task = collect_service.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"采集任务不存在: {task_id}")
+    if not await collect_service.stop(task_id):
+        raise HTTPException(status_code=409, detail="任务已结束，无法停止")
+    return task
