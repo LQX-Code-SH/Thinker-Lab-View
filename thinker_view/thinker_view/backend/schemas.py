@@ -379,3 +379,67 @@ class EditRequest(BaseModel):
 
     op: str  # 6 种 op，阶段 2 的 5 种返回 422
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+class EvalRequest(BaseModel):
+    """契约 §5.3：只收 model/checkpoint/dataset，不收绝对路径。"""
+
+    model: str
+    checkpoint: str
+    dataset: str
+    episodes: int | None = None
+    start_episode: int = 0
+    max_steps: int | None = None
+    inference_freq: int = 1  # 契约默认 1（脚本默认 20，两者 MSE 不可比）
+    device: Literal["cuda", "cpu"] = "cuda"
+    seed: int = 0
+    plot: bool = True
+
+
+class EvalEpisode(BaseModel):
+    episode: int
+    mse: float
+    mse_per_joint: list[float] = Field(default_factory=list)
+    n_steps: int
+
+
+class EvalSummary(BaseModel):
+    n_episodes: int
+    mean_mse: float
+    std_mse: float
+    min_mse: float
+    max_mse: float
+    mean_mse_per_joint: list[float] = Field(default_factory=list)
+
+
+class EvalPlot(BaseModel):
+    episode: int
+    name: str
+    url: str
+
+
+class EvalResult(BaseModel):
+    """契约 §5.3：扁平字段与 summary 同源冗余；v0.1 已发布字段名保持不变。"""
+
+    task_id: str
+    model: str
+    checkpoint: str
+    dataset: str
+    policy_type: str
+    action_dim: int
+    action_names: list[str] = Field(default_factory=list)
+    episodes_evaluated: int
+    mse_overall: float
+    per_dim_mse: list[float] = Field(default_factory=list)
+    inference_freq: int
+    device: str
+    seed: int
+    results_path: str
+    summary: EvalSummary
+    episodes: list[EvalEpisode] = Field(default_factory=list)
+    skipped: int = 0
+    plots: list[EvalPlot] = Field(default_factory=list)
+    curve: None = None
+
+    # 请求回显：静默截断可见性（算法 §6 #1）
+    episodes_requested: int | None = None

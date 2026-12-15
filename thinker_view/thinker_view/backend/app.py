@@ -16,10 +16,11 @@ from thinker_view import __version__
 from thinker_view.backend.config import settings
 from thinker_view.backend.event_bus import ConnectionManager
 from thinker_view.backend.robot.rme_client import rme_client
-from thinker_view.backend.routers import datasets, health, hub, inference, jobs, recording, rme, robot_configs, simulation, system, training
+from thinker_view.backend.routers import datasets, eval as eval_router, health, hub, inference, jobs, recording, rme, robot_configs, simulation, system, training
 from thinker_view.backend.services.collect_service import collect_service
 from thinker_view.backend.services.convert_service import convert_service
 from thinker_view.backend.services.edit_service import edit_service
+from thinker_view.backend.services.eval_service import eval_service
 from thinker_view.backend.services.inference_service import inference_service
 from thinker_view.backend.services.job_registry import job_registry
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
     collect_service.set_publisher(manager.publish_event)
     convert_service.set_publisher(manager.publish_event)
     edit_service.set_publisher(manager.publish_event)
+    eval_service.set_publisher(manager.publish_event)
     print(f"[labview] 启动 {settings.app_name} v{__version__}, transport={settings.robot_transport}")
     yield
     print("[labview] 已停止")
@@ -54,6 +56,7 @@ app.include_router(robot_configs.router, prefix=settings.api_prefix)
 app.include_router(inference.router, prefix=settings.api_prefix)
 app.include_router(simulation.router, prefix=settings.api_prefix)
 app.include_router(training.router, prefix=settings.api_prefix)
+app.include_router(eval_router.router, prefix=settings.api_prefix)
 
 
 @app.get(f"{settings.api_prefix}/info")
