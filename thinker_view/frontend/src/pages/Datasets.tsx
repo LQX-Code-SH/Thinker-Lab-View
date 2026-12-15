@@ -602,7 +602,7 @@ export default function Datasets() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>编辑数据集 / 维度裁剪</DialogTitle>
-            <DialogDescription>{API_PENDING_TEXT} 通道来自当前数据集的 observation.state。</DialogDescription>
+            <DialogDescription>编辑将异步生成新 v3 数据集，通道来自当前数据集的 observation.state。</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs text-muted">
@@ -692,7 +692,7 @@ export default function Datasets() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
-            <Button disabled={selectedChannels.length === 0 || editSubmitting} title={API_PENDING_TEXT}>提交编辑</Button>
+            <Button disabled={selectedChannels.length === 0 || editSubmitting} onClick={() => void submitEdit()}>提交编辑</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -701,7 +701,7 @@ export default function Datasets() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>导出 v3 数据集</DialogTitle>
-            <DialogDescription>{API_PENDING_TEXT} 平台仅导出 LeRobot v3。</DialogDescription>
+            <DialogDescription>平台仅导出 LeRobot v3。</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs text-muted">
@@ -719,7 +719,7 @@ export default function Datasets() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
-            <Button disabled title={API_PENDING_TEXT}>提交导出</Button>
+            <Button disabled={!exportValue.trim() || exporting} onClick={() => void submitExport()}>提交导出</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
