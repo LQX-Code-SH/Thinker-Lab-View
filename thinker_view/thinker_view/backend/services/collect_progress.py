@@ -34,6 +34,9 @@ class CollectProgress:
     unmatched_run: int = 0
     parse_warned: bool = False
     succeeded: int = 0
+    # 是否曾匹配到任意进度行。单集执行期间 pick_apple.py 会打上百行关节/轨迹日志，
+    # 不能按"连续 N 行未匹配"判异常（实测会误报），只有"整轮从未匹配"才算解析失败。
+    matched_any: bool = False
 
     @property
     def progress(self) -> float:
@@ -65,6 +68,7 @@ def apply_line(progress: CollectProgress, line: str) -> CollectProgress:
         progress.done = max(progress.done, current - 1)
         progress.stage = f"第 {current} / {total} 集"
         progress.unmatched_run = 0
+        progress.matched_any = True
         return progress
 
     match = FAIL_RE.search(text)
@@ -72,6 +76,7 @@ def apply_line(progress: CollectProgress, line: str) -> CollectProgress:
         progress.failed += 1
         progress.stage = f"第 {match.group(1)} 集失败（抓空/放偏/零帧）"
         progress.unmatched_run = 0
+        progress.matched_any = True
         return progress
 
     match = SUMMARY_RE.search(text)
@@ -81,10 +86,15 @@ def apply_line(progress: CollectProgress, line: str) -> CollectProgress:
         progress.done = progress.total
         progress.stage = f"采集结束：成功 {progress.succeeded} / 失败 {progress.failed}"
         progress.unmatched_run = 0
+        progress.matched_any = True
         return progress
 
     progress.unmatched_run += 1
-    if progress.unmatched_run >= PARSE_WARN_THRESHOLD and not progress.parse_warned:
+    if (
+        progress.unmatched_run >= PARSE_WARN_THRESHOLD
+        and not progress.matched_any
+        and not progress.parse_warned
+    ):
         progress.parse_warned = True
         progress.stage = "日志格式异常（进度解析失败）"
     return progress

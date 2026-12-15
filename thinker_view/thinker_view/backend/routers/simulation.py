@@ -79,9 +79,10 @@ async def collect_start(request: CollectRequest) -> TaskInfo:
     """包装 `save_data.sh --batch <episodes>`；场景未运行或域未隔离时拒绝。"""
     task, error = await collect_service.start(request)
     if task is None:
-        # 参数越界 422，其余前置条件冲突 409（契约 §5.1 错误表）
-        status_code = 422 if (error or "").startswith("集数须在") else 409
-        raise HTTPException(status_code=status_code, detail=error or "采集启动失败")
+        # 参数非法 422，前置条件冲突 409（契约 §5.1 错误表）
+        detail = error or ""
+        status_code = 422 if (detail.startswith("集数须在") or detail.startswith("未知仿真场景")) else 409
+        raise HTTPException(status_code=status_code, detail=detail or "采集启动失败")
     return task
 
 

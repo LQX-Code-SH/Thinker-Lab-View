@@ -101,3 +101,7 @@ thinker_sim/assets/robots/tienkung_dex/usd/.asset_hash
 
 # 调试图/深度落盘（camera_snapshot.py 等脚本的输出目录）
 thinker_sim/teleoperation/control/tienkung_dex/camera_frames/
+
+# C++ ZMQ 图像桥编译产物（源码 zmq_image_bridge.cpp / build_cpp_bridge.sh 已入库，产物本地重建）
+thinker_sim/teleoperation/bridges/zmq_image_bridge
+thinker_sim/teleoperation/bridges/_build/

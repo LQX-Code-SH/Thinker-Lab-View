@@ -23,7 +23,7 @@ from thinker_view.backend.schemas import (
     TaskInfo,
 )
 from thinker_view.backend.services.collect_progress import CollectProgress, apply_line
-from thinker_view.backend.services.simulation_service import simulation_service
+from thinker_view.backend.services.simulation_service import SCENE_BY_TASK, simulation_service
 
 Publisher = Callable[[str, dict[str, Any]], Awaitable[None]]
 
@@ -77,6 +77,8 @@ class CollectService:
         """返回 (task, error_detail)。参数与前置条件不满足时 task 为 None。"""
         if not MIN_EPISODES <= request.episodes <= MAX_EPISODES:
             return None, f"集数须在 {MIN_EPISODES}~{MAX_EPISODES} 之间"
+        if request.task not in SCENE_BY_TASK:
+            return None, f"未知仿真场景: {request.task}"
 
         status = await simulation_service.status()
         if not status.scene_running:

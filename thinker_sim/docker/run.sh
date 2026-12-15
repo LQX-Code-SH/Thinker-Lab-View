@@ -58,6 +58,7 @@ case "${1:-}" in
                 -e "DISPLAY=${DISPLAY}" \
                 -e "ACCEPT_EULA=Y" \
                 -e "PRIVACY_CONSENT=Y" \
+                -e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID}" \
                 -e "FASTRTPS_DEFAULT_PROFILES_FILE=$FASTRTPS_DEFAULT_PROFILES_FILE" \
                 -w /thinker_sim \
                 --privileged \
