@@ -61,13 +61,13 @@ for arg in "$@"; do
 done
 
 # === 配置（可环境变量覆盖）===
-SRC_ROOT="${SRC_ROOT:-/thinker_il/dataset/walker-s2-real-data}"
+SRC_ROOT="${SRC_ROOT:-/thinker_sim/dataset/walker_s2}"
 TGT_PATH="${TGT_PATH:-/thinker_il/dataset}"
-CONFIG="${CONFIG:-$SCRIPT_DIR/configs/walker_s2_real_19d_1RGBD.json}"
-REPO_ID="${REPO_ID:-Walker_S2_real_19_1RGBD}"
+CONFIG="${CONFIG:-$SCRIPT_DIR/configs/walker_s2_sim_10d_2RGB.json}"
+REPO_ID="${REPO_ID:-walker_s2_sim_pick_part}"
 FPS="${FPS:-15}"
 ROBOT_TYPE="${ROBOT_TYPE:-walker_s2}"
-TASK_NAME="${TASK_NAME:-walker_s2_real}"
+TASK_NAME="${TASK_NAME:-walker_s2_sim_pick_part}"
 VCODEC="${VCODEC:-h264}"
 HDF5_REL_PATH="${HDF5_REL_PATH:-hdf5/metadata_aligned.hdf5}"
 RESAMPLE_FPS="${RESAMPLE_FPS:-}"
