@@ -1,7 +1,7 @@
 # T-012（算法侧）：`slice_features` v3→v3 维度切片实现说明
 
 > 撰写：算法开发 · 日期：2026-12-15 · 里程碑/需求：R-003 阶段 1 · 依赖：T-011 契约（参数命名待对齐）
-> 状态：**实现 + 单测 + 真实数据集验证已完成，代码未提交**（工作区改动，见 §7）
+> 状态：**实现 + 单测 + 真实数据集验证已完成，代码已由 PM 安全提交入库**（子模块 commit `5bac075a`，根仓库 gitlink 随 `628a71b`；见 §7）
 > 供架构师 T-014（`POST /datasets/{name}/edit`）接入、测试 T-016 写断言
 
 ## 1. 交付物
@@ -54,6 +54,7 @@ docker exec -i thinker-train bash -lc '
 # 按索引：--operation.indices "[0, 1, 2, 3, 4, 5, 6]"
 # 只切部分 feature：--operation.features "[\"observation.state\"]"（默认 state+action）
 ```
+> **已知文档笔误（非功能）**：脚本内置 docstring 示例 `lerobot_edit_dataset.py:108` 误把 `--new_root` 写成 `/thinker_il/dataset`（父目录）；实现语义见 `:362 output_path = Path(new_root)`，即**目标数据集目录本身**，以本节 §3 示例与契约 §4.2 为准。T-014 `build_argv` 已用正确语义，无需改代码。
 
 **关键语义（易错，务必按此实现）**：
 
@@ -96,10 +97,12 @@ docker exec -i thinker-train bash -lc '
 
 > 未实测项：in-place（`new_repo_id == repo_id`）分支故意未跑（会移动源目录，违背非破坏性；两端均禁止即可）；大集（多 chunk/多视频文件）性能未测，`_copy_data_with_feature_changes` 逐文件处理，复杂度与源文件数线性。
 
-## 7. 待 T-011 契约对齐 & 代码状态
+## 7. T-011 契约对齐 & 代码状态
 
-- **待对齐**：T-011 契约的 `slice_features` 参数名/嵌套（本实现 CLI 为 `operation.features/indices/names`；Python 为 `slices={feature: {"indices"|"names"}}`）；`new_root` 目录语义；`meta` 返回字段（建议返回 `features[{name,shape,names}]`）；模板文件目录（本实现放 `thinker_il/config/dimension_profiles/`，`settings.config_dir=/thinker_il/config`）。
-- **代码未提交**：改动在 `thinker_il/lerobot`（submodule，分支 `tienkung-patches`）工作区 + `thinker_il/config/dimension_profiles/` 新文件 + `tests/datasets/test_slice_features.py`；等待 PM 统一提交或按指示提交（子模块 commit 需单独处理）。
+- **已对齐（2026-12-15，T-011 契约 v1.0 发布后逐字段核对）**：契约 `R-003-v3数据接口契约.md §4.2` **逐字采纳**本实现 CLI 参数（`operation.features/indices/names`、`new_root`=目标数据集目录本身、禁止 `new_repo_id==repo_id`、须 PYTHONPATH/`cd /tmp`）；切片语义裁定与本实现一致（indices/names 二选一不可同时给、重复拒绝、保持输入序、空子集拒绝、仅 1-D 数值 feature）。契约 §2.2 profile schema 与本实现 §7 及 3 个真实 JSON 文件字段逐字一致（`id/name/description/robot_type/source_dims/features/names/dim`）。
+  - **无需改代码**（契约 §8「算法开发（T-012）」行明确）。
+  - **归属澄清**：契约 §4.2「全量模板 no-op 不产新数据集」（任务 succeeded / `artifacts.dataset=null` / `stage="维度无变化…"`）由**后端前置校验**实现（§4.2 末行「后端须前置校验上表全部项再 exec」），**不是本 CLI 的职责**；本 `slice_features` 被传入全量子集时仍会拷贝产出新集（符合其"按给定子集切片"语义），后端应在 exec 前拦截 no-op。已回复架构师确认，无语义出入。
+- **代码已提交（2026-12-15 PM 统一提交）**：4 文件（3 改 + 1 新测试）原在工作区，因本地 detached（HEAD=7a3a24e7 被 `origin/tienkung-patches` 包含）直接提交会游离丢失，PM 先 checkout 跟踪分支 `tienkung-patches`（commit 未变、改动完好）再提交 → **子模块 commit `5bac075a`，已 push `origin/tienkung-patches`；根仓库 gitlink 随 `628a71b` 推送**。代码已安全入库，不会游离丢失。
 - **模板 schema**：
   ```json
   {"id":"dex_right_arm_7d","name":"右臂 7 维","description":"...","robot_type":"tienkung_dex",
