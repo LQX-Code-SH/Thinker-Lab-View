@@ -30,10 +30,26 @@ PM 2026-12-15 裁定：thinker-sim 容器占 **4.89/8GB** 显存，暂不并行�
 ```bash
 # 宿主机执行；默认配置即 sim_pick_apple，不传覆盖参数以保 baseline 可比
 docker exec -i thinker-train bash -lc '
-  cd /thinker_il/lerobot &&
+  cd /thinker_il &&
   export PYTHONPATH=/thinker_il/lerobot/src HF_HUB_OFFLINE=1 &&
   bash scripts/train/tienkung_dex/train.sh
 '
+```
+
+> **路径修正（PM 2026-12-15 实测）**：原写 `cd /thinker_il/lerobot` 是错的——容器内 `train.sh` 在 `/thinker_il/scripts/train/tienkung_dex/train.sh`，不在 lerobot 子目录下。实测 `cd /thinker_il/lerobot` 报 `No such file or directory`。
+
+**快速测试 checkpoint（非 baseline，仅用于 D/E/F 组接口验收）**：
+
+```bash
+docker exec -i thinker-train bash -lc '
+  cd /thinker_il &&
+  export PYTHONPATH=/thinker_il/lerobot/src HF_HUB_OFFLINE=1 STEPS=100 SAVE_FREQ=50 \
+    OUTPUT_DIR=/thinker_il/model/tienkung_dex_test_ckpt &&
+  bash scripts/train/tienkung_dex/train.sh
+'
+```
+
+> 100 步 / save_freq=50，约 21 秒产出 `checkpoints/000050`、`000100`、`last`；**不代表算法效果**，只作接口验收被测对象。基线训练仍按上面的 60000 步执行。
 ```
 
 等价直调（排查 train.sh 覆盖逻辑时用）：
