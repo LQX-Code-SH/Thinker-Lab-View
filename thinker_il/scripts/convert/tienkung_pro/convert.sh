@@ -67,7 +67,7 @@ done
 # === 配置（可环境变量覆盖）===
 SRC_ROOT="${SRC_ROOT:-$PROJECT_ROOT/dataset/tienkung_pro}"
 TGT_PATH="${TGT_PATH:-$PROJECT_ROOT/dataset}"
-CONFIG="${CONFIG:-$SCRIPT_DIR/configs/tienkung_pro_26d_1RGB.json}"
+CONFIG="${CONFIG:-$SCRIPT_DIR/configs/tienkung_pro_13d_1RGB.json}"
 REPO_ID="${REPO_ID:-real_pick_place}"
 FPS="${FPS:-15}"
 ROBOT_TYPE="${ROBOT_TYPE:-tienkung}"
