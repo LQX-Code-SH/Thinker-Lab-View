@@ -220,6 +220,28 @@ class CollectRequest(BaseModel):
     output_dir: str | None = None
 
 
+class TrainingConfig(BaseModel):
+    """契约 §5.4：Training 配置下拉项。path 为容器内路径。"""
+
+    path: str
+    name: str
+    target: Literal["sim", "real"]
+    hand_type: str
+    action_dim: int | None = None
+    steps_default: int | None = None
+
+
+class ConvertRequest(BaseModel):
+    """契约 §5.2：包装 convert.sh。src_root 默认取采集产物目录。"""
+
+    src_root: str | None = None  # 默认 /thinker_sim/dataset/tienkung_dex
+    repo_id: str = "tienkung_dex_sim_pick_apple"
+    fps: int = 15
+    config: str | None = None  # 配置文件名或绝对路径；默认走脚本自带 config
+    overwrite: bool = False
+    save_one: bool = False
+
+
 class CheckpointInfo(BaseModel):
     """契约 §7.1：替代旧的 string[]，让前端无需拼路径或手抄。"""
 

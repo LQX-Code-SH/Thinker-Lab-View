@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from thinker_view.backend.schemas import DatasetInfo, EpisodeInfo
+from thinker_view.backend.schemas import ConvertRequest, DatasetInfo, EpisodeInfo, TaskInfo
+from thinker_view.backend.services.convert_service import convert_service
 from thinker_view.backend.services.dataset_service import dataset_service
 from thinker_view.backend.services.episode_media import episode_media
 
@@ -78,3 +79,33 @@ async def motion(name: str, episode: int) -> dict[str, object]:
 async def video(name: str, episode: int) -> FileResponse:
     _, _, path = _media_context(name, episode)
     return FileResponse(path, media_type="video/mp4")
+
+
+# ---------------------------------------------------------------- 转换（契约 §5.2）
+@router.post("/convert", response_model=TaskInfo)
+async def convert_start(request: ConvertRequest) -> TaskInfo:
+    """包装 `convert.sh`（HDF5 → LeRobot v3），在 train 容器内执行。"""
+    task, error = await convert_service.start(request)
+    if task is None:
+        detail = error or "转换启动失败"
+        status_code = 422 if (detail.startswith("配置文件不存在") or detail.startswith("fps ")) else 409
+        raise HTTPException(status_code=status_code, detail=detail)
+    return task
+
+
+@router.get("/convert/{task_id}", response_model=TaskInfo)
+async def convert_status(task_id: str) -> TaskInfo:
+    task = convert_service.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"转换任务不存在: {task_id}")
+    return task
+
+
+@router.post("/convert/{task_id}/stop", response_model=TaskInfo)
+async def convert_stop(task_id: str) -> TaskInfo:
+    task = convert_service.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"转换任务不存在: {task_id}")
+    if not await convert_service.stop(task_id):
+        raise HTTPException(status_code=409, detail="任务已结束，无法停止")
+    return task

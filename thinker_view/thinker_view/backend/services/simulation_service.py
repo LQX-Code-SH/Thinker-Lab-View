@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,17 @@ class SimulationService:
     def _scene_for_task(task: str) -> SimulationOption | None:
         return SCENE_BY_TASK.get(task)
 
+    async def _task_from_process(self) -> str:
+        """容器 env 无 UBT_SIM_TASK 时，从 sim_runner 命令行解析 `--task <name>`。"""
+        code, out = await self._run([
+            "docker", "exec", self._name, "bash", "-c",
+            "ps -eo args 2>/dev/null | grep '[s]im_runner.py' | head -1",
+        ])
+        if code != 0 or not out:
+            return ""
+        match = re.search(r"--task\s+(\S+)", out)
+        return match.group(1) if match else ""
+
     async def _container_env(self) -> dict[str, str]:
         code, output = await self._run([
             "docker", "inspect",
@@ -179,6 +191,10 @@ class SimulationService:
         else:
             session_running = container_running
             task = env.get("UBT_SIM_TASK", "")
+            # 容器 env 通常没有 UBT_SIM_TASK（run.sh start 不注入），再从 sim_runner
+            # 命令行取 --task，否则 status 的 task/scene_label/robot_id 会是空串。
+            if not task and container_running:
+                task = await self._task_from_process()
             detail = "会话接口不可用，使用容器环境变量回退"
 
         if container_running and not domain_isolated:

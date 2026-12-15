@@ -134,12 +134,37 @@ export interface SimulationStatus {
   robot_label: string;
   transport: string;
   detail: string;
+  ros_domain_id: number;
+  expected_ros_domain_id: number;
+  domain_isolated: boolean;
 }
 
 export interface SimulationActionResult {
   ok: boolean;
   action: string;
   output: string;
+}
+
+export type TaskKind = "train" | "collect" | "convert" | "eval";
+export type TaskState = "queued" | "running" | "succeeded" | "failed" | "stopped";
+
+export interface TaskInfo {
+  task_id: string;
+  kind: TaskKind;
+  state: TaskState;
+  stage: string;
+  progress: number;
+  created_at: string;
+  updated_at: string;
+  error: string | null;
+  params: Record<string, unknown>;
+  artifacts: {
+    output_dir?: string | null;
+    dataset?: string | null;
+    checkpoints?: string[];
+    results_path?: string | null;
+  };
+  counters: { done: number; total: number; failed: number } | null;
 }
 
 export interface RobotStatus {
@@ -173,6 +198,7 @@ export interface DatasetInfo {
   observation_dim: number;
   action_dim: number;
   cameras: string[];
+  joint_names: string[];
 }
 
 export interface EpisodeInfo {

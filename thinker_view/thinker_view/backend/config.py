@@ -38,7 +38,9 @@ class Settings(BaseSettings):
     rme_beacon_port: int = Field(default=45678)
     rme_request_timeout: float = Field(default=5.0)
 
-    train_container: str = Field(default="thinker-labview-train")
+    # 与 docker-compose.yml 的 train 服务 container_name 一致（原默认 thinker-labview-train
+    # 是历史遗留，本仓库实际容器名为 thinker-train；可用 LABVIEW_TRAIN_CONTAINER 覆盖）。
+    train_container: str = Field(default="thinker-train")
     train_python: str = Field(default="/lerobot/.venv/bin/python")
     docker_socket: str = Field(default="/var/run/docker.sock")
     sim_container: str = Field(default="thinker-sim")

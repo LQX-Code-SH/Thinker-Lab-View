@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Film, Image as ImageIcon, Info, Activity, RefreshCw, AlertCircle } from "lucide-react";
+import { Film, Image as ImageIcon, Info, Activity, RefreshCw, AlertCircle, Upload, Pencil, Download } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { api } from "@/lib/apiClient";
-import type { DatasetInfo, EpisodeInfo } from "@/lib/types";
+import type { DatasetInfo, EpisodeInfo, TaskInfo } from "@/lib/types";
 
 interface MotionData {
   dataset: string;
@@ -17,6 +26,30 @@ interface MotionData {
 }
 
 const jointPalette = ["#06B6D4", "#A78BFA", "#F59E0B", "#34D399", "#F472B6", "#60A5FA"];
+
+const selectClass =
+  "flex h-9 w-full rounded-md border border-white/10 bg-black/30 px-2 text-sm text-white outline-none focus:border-accent/60";
+
+type DimensionTemplate = "arm20" | "full" | "dual";
+
+const dimensionTemplates: { key: DimensionTemplate; label: string }[] = [
+  { key: "arm20", label: "右臂7 + 右手13（20d）" },
+  { key: "full", label: "全量通道" },
+  { key: "dual", label: "双臂通道" },
+];
+
+const API_PENDING_TEXT = "T-011 接口契约尚未挂载，提交暂不可用；当前仅提供 UI 骨架。";
+
+function templateIndices(key: DimensionTemplate, info: DatasetInfo | null): number[] {
+  const total = Math.max(0, info?.observation_dim ?? 0);
+  if (key === "arm20") return Array.from({ length: Math.min(20, total) }, (_, index) => index);
+  if (key === "full") return Array.from({ length: total }, (_, index) => index);
+  const names = info?.joint_names ?? [];
+  const dual = names
+    .map((name, index) => (/left|right|(^|_)l($|_)|(^|_)r($|_)/i.test(name) ? index : -1))
+    .filter((index) => index >= 0);
+  return dual;
+}
 
 export default function Datasets() {
   const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
@@ -33,6 +66,17 @@ export default function Datasets() {
   const [motionError, setMotionError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dialog, setDialog] = useState<"import" | "edit" | "export" | null>(null);
+  const [sourceType, setSourceType] = useState("local_path");
+  const [sourceValue, setSourceValue] = useState("");
+  const [targetRepo, setTargetRepo] = useState("");
+  const [exportTarget, setExportTarget] = useState("hub_repo");
+  const [exportValue, setExportValue] = useState("");
+  const [template, setTemplate] = useState<DimensionTemplate>("arm20");
+  const [selectedChannels, setSelectedChannels] = useState<number[]>([]);
+  const [editTask, setEditTask] = useState<TaskInfo | null>(null);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const thumbRef = useRef<string | null>(null);
   const frameRef = useRef<string | null>(null);
 
@@ -122,6 +166,16 @@ export default function Datasets() {
 
   const currentEpisode = episodes.find((e) => e.episode_index === activeEpisode) ?? null;
 
+  const channels = useMemo(() => {
+    const names = info?.joint_names ?? [];
+    const total = Math.max(0, info?.observation_dim ?? 0);
+    return Array.from({ length: total }, (_, index) => names[index] || `通道 ${index}`);
+  }, [info]);
+
+  useEffect(() => {
+    if (info) setSelectedChannels(templateIndices(template, info));
+  }, [info, template]);
+
   const chartData = useMemo(() => {
     if (!motion?.values?.length) return [];
     return motion.values.map((row, index) => {
@@ -145,9 +199,26 @@ export default function Datasets() {
             直接读取 LeRobot v3 meta/info.json；episode 缩略图、帧与关节轨迹来自真实数据。
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
-          <RefreshCw className="h-3.5 w-3.5" /> 刷新
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setDialog("import")} title="导入 v3 数据集">
+            <Upload className="h-3.5 w-3.5" /> 导入
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => { setEditTask(null); setEditError(null); setEditSubmitting(false); setDialog("edit"); }}
+            disabled={!info}
+            title={info ? "编辑当前数据集" : "请先选择数据集"}
+          >
+            <Pencil className="h-3.5 w-3.5" /> 编辑
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setDialog("export")} disabled={!info} title={info ? "导出当前数据集" : "请先选择数据集"}>
+            <Download className="h-3.5 w-3.5" /> 导出
+          </Button>
+          <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
+            <RefreshCw className="h-3.5 w-3.5" /> 刷新
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -330,6 +401,159 @@ export default function Datasets() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={dialog === "import"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>导入 v3 数据集</DialogTitle>
+            <DialogDescription>{API_PENDING_TEXT}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              来源类型
+              <select value={sourceType} onChange={(event) => setSourceType(event.target.value)} className={selectClass}>
+                <option value="local_path">本地 v3 目录</option>
+                <option value="hub_repo">HF Hub repo_id</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              来源
+              <Input value={sourceValue} onChange={(event) => setSourceValue(event.target.value)} placeholder="/thinker_il/dataset/..." />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              目标 repo_id
+              <Input value={targetRepo} onChange={(event) => setTargetRepo(event.target.value)} placeholder="tienkung_dex_sim_pick_apple" />
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
+            <Button disabled title={API_PENDING_TEXT}>提交导入</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === "edit"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>编辑数据集 / 维度裁剪</DialogTitle>
+            <DialogDescription>{API_PENDING_TEXT} 通道来自当前数据集的 observation.state。</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              预设配置模板
+              <select value={template} onChange={(event) => setTemplate(event.target.value as DimensionTemplate)} className={selectClass}>
+                {dimensionTemplates.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+              </select>
+            </label>
+            <div className="flex flex-col gap-2 rounded-md border border-white/10 bg-black/20 p-3">
+              <span className="meta-label">自由多选通道</span>
+              {channels.length === 0 ? (
+                <p className="text-[11px] text-muted">当前数据集未提供关节通道名，等待 DatasetInfo.joint_names。</p>
+              ) : (
+                <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-auto sm:grid-cols-3">
+                  {channels.map((name, index) => (
+                    <label key={`${name}-${index}`} className="flex items-center gap-2 text-[11px] text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={selectedChannels.includes(index)}
+                        onChange={(event) => setSelectedChannels((current) => event.target.checked
+                          ? [...current, index].sort((a, b) => a - b)
+                          : current.filter((value) => value !== index))}
+                      />
+                      <span className="truncate">{name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="rounded-md bg-accent/5 px-3 py-2 text-xs text-cyan-200">
+              实时预览：state / action 各 {selectedChannels.length} 维 · 输出 {targetRepo || "未命名"}
+            </div>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              输出 repo_id
+              <Input value={targetRepo} onChange={(event) => setTargetRepo(event.target.value)} placeholder="新数据集名称（源数据集不变）" />
+            </label>
+            <div className="rounded-md border border-white/10 bg-black/20 p-3 text-xs">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-muted">编辑任务进度</span>
+                <span
+                  className={
+                    editError || editTask?.state === "failed"
+                      ? "text-red-300"
+                      : editTask?.state === "succeeded"
+                        ? "text-emerald-300"
+                        : "font-mono text-cyan-200"
+                  }
+                >
+                  {editError
+                    ? "提交失败"
+                    : editTask?.state === "failed"
+                      ? "任务失败"
+                      : editTask?.state === "succeeded"
+                        ? "完成"
+                        : editSubmitting
+                          ? "提交中…"
+                          : `${Math.round((editTask?.progress ?? 0) * 100)}%`}
+                </span>
+              </div>
+              {editError ? (
+                <p className="break-all text-red-300">{editError}</p>
+              ) : editTask?.state === "failed" ? (
+                <p className="break-all text-red-300">{editTask.error || "未知错误"}</p>
+              ) : editTask ? (
+                <>
+                  <Progress value={Math.max(0, Math.min(100, (editTask.progress ?? 0) * 100))} />
+                  <p className="mt-2 text-muted">
+                    {editTask.stage || "处理中"}
+                    {editTask.counters ? ` · ${editTask.counters.done}/${editTask.counters.total}` : ""}
+                  </p>
+                  {editTask.state === "succeeded" && (
+                    <p className="mt-1 break-all text-emerald-300">
+                      产物：{editTask.artifacts.dataset || editTask.artifacts.output_dir || "--"}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-[11px] leading-relaxed text-muted">
+                  提交后在此展示异步任务的阶段、百分比与产物路径；进度数据来自编辑任务状态（轮询或
+                  WS topic 待 T-011 契约挂载）。
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
+            <Button disabled={selectedChannels.length === 0 || editSubmitting} title={API_PENDING_TEXT}>提交编辑</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === "export"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>导出 v3 数据集</DialogTitle>
+            <DialogDescription>{API_PENDING_TEXT} 平台仅导出 LeRobot v3。</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              目标
+              <select value={exportTarget} onChange={(event) => setExportTarget(event.target.value)} className={selectClass}>
+                <option value="hub_repo">HF Hub repo_id</option>
+                <option value="local_path">本地 v3 目录</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              目的地
+              <Input value={exportValue} onChange={(event) => setExportValue(event.target.value)} placeholder="repo_id 或本地目录" />
+            </label>
+            <p className="text-[11px] text-muted">当前数据集：{selected || "--"}</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
+            <Button disabled title={API_PENDING_TEXT}>提交导出</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

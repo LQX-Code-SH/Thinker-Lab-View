@@ -1,0 +1,24 @@
+{
+  "id": "dex_right_hand_13d",
+  "name": "右手 13 维",
+  "description": "仅保留右手 Inspire 13 个关节（因时手全通道），丢弃右臂 7 维；适用于只学/只评灵巧手的场景",
+  "robot_type": "tienkung_dex",
+  "source_dims": 20,
+  "features": ["observation.state", "action"],
+  "names": [
+    "right_thumb_yaw_joint",
+    "right_thumb_mcp_joint",
+    "right_thumb_pip_joint",
+    "right_index_yaw_joint",
+    "right_index_mcp_joint",
+    "right_index_pip_joint",
+    "right_middle_yaw_joint",
+    "right_middle_mcp_joint",
+    "right_middle_pip_joint",
+    "right_ring_mcp_joint",
+    "right_ring_pip_joint",
+    "right_pinky_mcp_joint",
+    "right_pinky_pip_joint"
+  ],
+  "dim": 13
+}

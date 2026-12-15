@@ -1,0 +1,18 @@
+{
+  "id": "dex_right_arm_7d",
+  "name": "右臂 7 维",
+  "description": "仅保留右臂 7 个关节（shoulder_pitch … wrist_roll），丢弃右手 13 维；适用于只学/只评手臂动作的场景",
+  "robot_type": "tienkung_dex",
+  "source_dims": 20,
+  "features": ["observation.state", "action"],
+  "names": [
+    "shoulder_pitch_r_joint",
+    "shoulder_roll_r_joint",
+    "shoulder_yaw_r_joint",
+    "elbow_pitch_r_joint",
+    "elbow_yaw_r_joint",
+    "wrist_pitch_r_joint",
+    "wrist_roll_r_joint"
+  ],
+  "dim": 7
+}

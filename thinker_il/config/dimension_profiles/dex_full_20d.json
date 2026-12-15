@@ -1,0 +1,31 @@
+{
+  "id": "dex_full_20d",
+  "name": "全量 20 维（右臂 7 + 右手 13）",
+  "description": "M1 默认训练/评估维度，不裁剪（可作模板基线；选择后无变化时不应产生新数据集）",
+  "robot_type": "tienkung_dex",
+  "source_dims": 20,
+  "features": ["observation.state", "action"],
+  "names": [
+    "shoulder_pitch_r_joint",
+    "shoulder_roll_r_joint",
+    "shoulder_yaw_r_joint",
+    "elbow_pitch_r_joint",
+    "elbow_yaw_r_joint",
+    "wrist_pitch_r_joint",
+    "wrist_roll_r_joint",
+    "right_thumb_yaw_joint",
+    "right_thumb_mcp_joint",
+    "right_thumb_pip_joint",
+    "right_index_yaw_joint",
+    "right_index_mcp_joint",
+    "right_index_pip_joint",
+    "right_middle_yaw_joint",
+    "right_middle_mcp_joint",
+    "right_middle_pip_joint",
+    "right_ring_mcp_joint",
+    "right_ring_pip_joint",
+    "right_pinky_mcp_joint",
+    "right_pinky_pip_joint"
+  ],
+  "dim": 20
+}

@@ -169,12 +169,42 @@ class CollectService:
             {"type": "job", "state": task.state, "stage": task.stage, "error": task.error},
         )
 
+    async def _kill_in_container(self) -> bool:
+        """在容器内终止采集脚本并确认进程消失（DEF-M1-001）。
+
+        `docker exec` 客户端进程被 terminate 不会带走容器内的 bash/pick_apple（会成孤儿
+        继续跑，实测 stop 后仍产出新目录），所以必须在容器内显式 kill。
+        模式用 `[s]ave_data.sh` 形式，避免 pkill 匹配到执行它的 bash 自身。
+        """
+        script = (
+            'pkill -f "[s]ave_data.sh" 2>/dev/null; '
+            'pkill -f "[p]ick_apple.py" 2>/dev/null; '
+            'sleep 0.8; '
+            # pick_apple.py 不响应 SIGTERM（实测停止后残留），补 SIGKILL
+            'pkill -9 -f "[s]ave_data.sh" 2>/dev/null; '
+            'pkill -9 -f "[p]ick_apple.py" 2>/dev/null; '
+            'sleep 0.5; '
+            'pgrep -f "[s]ave_data.sh|[p]ick_apple.py" >/dev/null && exit 1 || exit 0'
+        )
+        proc = await asyncio.create_subprocess_exec(
+            "docker", "exec", settings.sim_container, "bash", "-c", script,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await proc.communicate()
+        return (proc.returncode or 0) == 0
+
     async def stop(self, task_id: str) -> bool:
         process = self._processes.get(task_id)
         task = self._tasks.get(task_id)
         if process is None or task is None or process.returncode is not None:
             return False
         process.terminate()
+        # 测试判据：stop 返回后 5s 内 pgrep save_data.sh/pick_apple.py 均为 0
+        for _ in range(10):
+            if await self._kill_in_container():
+                break
+            await asyncio.sleep(0.5)
         task.state = "stopped"
         task.stage = "已停止"
         task.updated_at = datetime.now()
