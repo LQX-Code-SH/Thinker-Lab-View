@@ -146,15 +146,18 @@ export default function Datasets() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  // T-011 §2.3：维度模板下拉数据源（空数组为合法空态，失败展示错误态）
+  // T-011 §2.3：维度模板下拉数据源（空数组或失败时回退硬编码模板，避免空下拉）
   useEffect(() => {
     api.get<DimensionProfile[]>("/datasets/dimension-profiles")
       .then((list) => {
         setProfiles(list);
-        setTemplate((cur) => (cur && list.some((p) => p.id === cur) ? cur : (list[0]?.id ?? "")));
+        setTemplate((cur) => (cur && list.some((p) => p.id === cur) ? cur : (list[0]?.id ?? dimensionTemplates[0].key)));
         setProfilesError(null);
       })
-      .catch((caught) => setProfilesError(caught instanceof Error ? caught.message : String(caught)));
+      .catch((caught) => {
+        setProfilesError(caught instanceof Error ? caught.message : String(caught));
+        setTemplate((cur) => (cur && dimensionTemplates.some((item) => item.key === cur) ? cur : dimensionTemplates[0].key));
+      });
   }, []);
 
   useEffect(() => {
@@ -605,7 +608,10 @@ export default function Datasets() {
             <label className="flex flex-col gap-1 text-xs text-muted">
               预设配置模板
               <select value={template} onChange={(event) => setTemplate(event.target.value as DimensionTemplate)} className={selectClass}>
-                {dimensionTemplates.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+                {(profiles.length > 0
+                  ? profiles.map((profile) => ({ key: profile.id, label: profile.name }))
+                  : dimensionTemplates.map((item) => ({ key: item.key, label: item.label }))
+                ).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
               </select>
             </label>
             <div className="flex flex-col gap-2 rounded-md border border-white/10 bg-black/20 p-3">
