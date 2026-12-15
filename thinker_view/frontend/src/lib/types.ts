@@ -145,7 +145,7 @@ export interface SimulationActionResult {
   output: string;
 }
 
-export type TaskKind = "train" | "collect" | "convert" | "eval";
+export type TaskKind = "train" | "collect" | "convert" | "eval" | "edit" | "export";
 export type TaskState = "queued" | "running" | "succeeded" | "failed" | "stopped";
 
 export interface TaskInfo {
@@ -185,6 +185,26 @@ export interface LeaseInfo {
   reason: string;
   can_control: boolean;
   gate_allowed: boolean;
+}
+
+// T-011 契约 §2.2：GET /datasets/dimension-profiles → DimensionProfile[]
+export interface DimensionProfile {
+  id: string;
+  name: string;
+  description: string;
+  robot_type: string;
+  source_dims: number;
+  features: string[];
+  names: string[];
+  dim: number;
+}
+
+// T-011 契约 §5.1：target=local_path 时 POST /datasets/{name}/export 同步返回
+export interface ExportInfo {
+  name: string;
+  target_path: string;
+  format: "v3";
+  codebase_version: string;
 }
 
 export interface DatasetInfo {

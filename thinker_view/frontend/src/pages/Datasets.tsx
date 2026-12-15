@@ -15,7 +15,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { api } from "@/lib/apiClient";
-import type { DatasetInfo, EpisodeInfo, TaskInfo } from "@/lib/types";
+import type {
+  DatasetInfo,
+  DimensionProfile,
+  EpisodeInfo,
+  ExportInfo,
+  HubTask,
+  TaskInfo,
+} from "@/lib/types";
 
 interface MotionData {
   dataset: string;
@@ -30,25 +37,58 @@ const jointPalette = ["#06B6D4", "#A78BFA", "#F59E0B", "#34D399", "#F472B6", "#6
 const selectClass =
   "flex h-9 w-full rounded-md border border-white/10 bg-black/30 px-2 text-sm text-white outline-none focus:border-accent/60";
 
-type DimensionTemplate = "arm20" | "full" | "dual";
+// 维度模板：M1 已裁定以算法侧 profile id 为准，key 与 GET /datasets/dimension-profiles 的 id 一致。
+type DimensionTemplate = "dex_full_20d" | "dex_right_arm_7d" | "dex_right_hand_13d";
 
-const dimensionTemplates: { key: DimensionTemplate; label: string }[] = [
-  { key: "arm20", label: "右臂7 + 右手13（20d）" },
-  { key: "full", label: "全量通道" },
-  { key: "dual", label: "双臂通道" },
+const dimensionTemplates: { key: DimensionTemplate; label: string; names: string[] }[] = [
+  {
+    key: "dex_full_20d",
+    label: "全量 20 维（右臂 7 + 右手 13，M1 默认）",
+    names: [
+      "shoulder_pitch_r_joint", "shoulder_roll_r_joint", "shoulder_yaw_r_joint",
+      "elbow_pitch_r_joint", "elbow_yaw_r_joint", "wrist_pitch_r_joint", "wrist_roll_r_joint",
+      "right_thumb_yaw_joint", "right_thumb_mcp_joint", "right_thumb_pip_joint",
+      "right_index_yaw_joint", "right_index_mcp_joint", "right_index_pip_joint",
+      "right_middle_yaw_joint", "right_middle_mcp_joint", "right_middle_pip_joint",
+      "right_ring_mcp_joint", "right_ring_pip_joint", "right_pinky_mcp_joint", "right_pinky_pip_joint",
+    ],
+  },
+  {
+    key: "dex_right_arm_7d",
+    label: "右臂 7 维",
+    names: [
+      "shoulder_pitch_r_joint", "shoulder_roll_r_joint", "shoulder_yaw_r_joint",
+      "elbow_pitch_r_joint", "elbow_yaw_r_joint", "wrist_pitch_r_joint", "wrist_roll_r_joint",
+    ],
+  },
+  {
+    key: "dex_right_hand_13d",
+    label: "右手 13 维",
+    names: [
+      "right_thumb_yaw_joint", "right_thumb_mcp_joint", "right_thumb_pip_joint",
+      "right_index_yaw_joint", "right_index_mcp_joint", "right_index_pip_joint",
+      "right_middle_yaw_joint", "right_middle_mcp_joint", "right_middle_pip_joint",
+      "right_ring_mcp_joint", "right_ring_pip_joint", "right_pinky_mcp_joint", "right_pinky_pip_joint",
+    ],
+  },
 ];
 
 const API_PENDING_TEXT = "T-011 接口契约尚未挂载，提交暂不可用；当前仅提供 UI 骨架。";
 
+// 按 profile.names 精确匹配当前数据集的 joint_names，避免旧双正则对单臂 Dex 误选全量通道。
 function templateIndices(key: DimensionTemplate, info: DatasetInfo | null): number[] {
-  const total = Math.max(0, info?.observation_dim ?? 0);
-  if (key === "arm20") return Array.from({ length: Math.min(20, total) }, (_, index) => index);
-  if (key === "full") return Array.from({ length: total }, (_, index) => index);
   const names = info?.joint_names ?? [];
-  const dual = names
-    .map((name, index) => (/left|right|(^|_)l($|_)|(^|_)r($|_)/i.test(name) ? index : -1))
-    .filter((index) => index >= 0);
-  return dual;
+  const template = dimensionTemplates.find((item) => item.key === key);
+  return template ? template.names.map((name) => names.indexOf(name)).filter((index) => index >= 0) : [];
+}
+
+const V3_ONLY_TEXT = "平台仅支持 LeRobot v3；HDF5 请先经转换接口处理后导入。";
+
+// 模板清单来自 GET /datasets/dimension-profiles（T-011 契约 §2.3），不再硬编码。
+// 选定模板等价于勾选其 names 子集（契约 §4.2：前端自由勾选/模板均传 names）。
+function profileChannelIndices(profile: DimensionProfile | undefined, channelNames: string[]): number[] {
+  if (!profile) return [];
+  return profile.names.map((name) => channelNames.indexOf(name)).filter((index) => index >= 0);
 }
 
 export default function Datasets() {
@@ -67,16 +107,31 @@ export default function Datasets() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<"import" | "edit" | "export" | null>(null);
+  // 导入（同步 DatasetInfo）
   const [sourceType, setSourceType] = useState("local_path");
   const [sourceValue, setSourceValue] = useState("");
+  const [repoId, setRepoId] = useState("");
   const [targetRepo, setTargetRepo] = useState("");
-  const [exportTarget, setExportTarget] = useState("hub_repo");
-  const [exportValue, setExportValue] = useState("");
-  const [template, setTemplate] = useState<DimensionTemplate>("arm20");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDone, setImportDone] = useState<string | null>(null);
+  // 编辑（异步 TaskInfo）
+  const [profiles, setProfiles] = useState<DimensionProfile[]>([]);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
+  const [template, setTemplate] = useState("");
   const [selectedChannels, setSelectedChannels] = useState<number[]>([]);
+  const [editTargetRepo, setEditTargetRepo] = useState("");
   const [editTask, setEditTask] = useState<TaskInfo | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // 导出（local 同步 ExportInfo / hub 异步 HubTask）
+  const [exportTarget, setExportTarget] = useState("local_path");
+  const [exportValue, setExportValue] = useState("");
+  const [privateRepo, setPrivateRepo] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportDone, setExportDone] = useState<string | null>(null);
+  const [hubTask, setHubTask] = useState<HubTask | null>(null);
   const thumbRef = useRef<string | null>(null);
   const frameRef = useRef<string | null>(null);
 
@@ -90,6 +145,17 @@ export default function Datasets() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  // T-011 §2.3：维度模板下拉数据源（空数组为合法空态，失败展示错误态）
+  useEffect(() => {
+    api.get<DimensionProfile[]>("/datasets/dimension-profiles")
+      .then((list) => {
+        setProfiles(list);
+        setTemplate((cur) => (cur && list.some((p) => p.id === cur) ? cur : (list[0]?.id ?? "")));
+        setProfilesError(null);
+      })
+      .catch((caught) => setProfilesError(caught instanceof Error ? caught.message : String(caught)));
+  }, []);
 
   useEffect(() => {
     setInfo(null);
@@ -173,8 +239,9 @@ export default function Datasets() {
   }, [info]);
 
   useEffect(() => {
-    if (info) setSelectedChannels(templateIndices(template, info));
-  }, [info, template]);
+    const profile = profiles.find((item) => item.id === template);
+    setSelectedChannels(profileChannelIndices(profile, channels));
+  }, [profiles, template, channels]);
 
   const chartData = useMemo(() => {
     if (!motion?.values?.length) return [];
@@ -189,6 +256,105 @@ export default function Datasets() {
     if (motion?.joint_names?.length) return motion.joint_names;
     return motion?.values?.[0]?.map((_, index) => `关节 ${index + 1}`) ?? [];
   }, [motion]);
+
+  // ---- T-011 三个提交 handler（错误态直接展示后端 detail）----
+  const submitImport = useCallback(async () => {
+    if (!sourceValue.trim()) return;
+    setImporting(true);
+    setImportError(null);
+    setImportDone(null);
+    try {
+      const created = await api.post<DatasetInfo>("/datasets/import", {
+        source: "local_path",
+        path: sourceValue.trim(),
+        ...(repoId.trim() ? { repo_id: repoId.trim() } : {}),
+      });
+      setImportDone(`已导入 ${created.name}`);
+      await refresh();
+      setDialog(null);
+    } catch (caught) {
+      setImportError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setImporting(false);
+    }
+  }, [sourceValue, repoId, refresh]);
+
+  const submitEdit = useCallback(async () => {
+    if (!selected || !editTargetRepo.trim() || selectedChannels.length === 0) return;
+    setEditSubmitting(true);
+    setEditError(null);
+    setEditTask(null);
+    try {
+      const names = selectedChannels.map((index) => channels[index]).filter(Boolean);
+      const task = await api.post<TaskInfo>(`/datasets/${encodeURIComponent(selected)}/edit`, {
+        op: "slice_features",
+        params: {
+          features: ["observation.state", "action"],
+          names,
+          new_repo_id: editTargetRepo.trim(),
+        },
+      });
+      setEditTask(task);
+      if (["succeeded", "failed", "stopped"].includes(task.state)) await refresh();
+    } catch (caught) {
+      setEditError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setEditSubmitting(false);
+    }
+  }, [selected, editTargetRepo, selectedChannels, channels, refresh]);
+
+  const refreshEditTask = useCallback(async (taskId: string) => {
+    try {
+      const task = await api.get<TaskInfo>(`/datasets/edit/${encodeURIComponent(taskId)}`);
+      setEditTask(task);
+      if (["succeeded", "failed", "stopped"].includes(task.state)) await refresh();
+    } catch (caught) {
+      setEditError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!editTask || !["queued", "running"].includes(editTask.state)) return;
+    const timer = window.setInterval(() => void refreshEditTask(editTask.task_id), 2000);
+    return () => window.clearInterval(timer);
+  }, [editTask?.task_id, editTask?.state, refreshEditTask]);
+
+  const submitExport = useCallback(async () => {
+    if (!selected || !exportValue.trim()) return;
+    setExporting(true);
+    setExportError(null);
+    setExportDone(null);
+    setHubTask(null);
+    try {
+      const body = exportTarget === "local_path"
+        ? { target: "local_path", format: "v3", path: exportValue.trim() }
+        : { target: "hub_repo", format: "v3", repo_id: exportValue.trim(), private: privateRepo };
+      if (exportTarget === "local_path") {
+        const result = await api.post<ExportInfo>(`/datasets/${encodeURIComponent(selected)}/export`, body);
+        setExportDone(`已导出到 ${result.target_path}（${result.format}）`);
+      } else {
+        setHubTask(await api.post<HubTask>(`/datasets/${encodeURIComponent(selected)}/export`, body));
+      }
+    } catch (caught) {
+      setExportError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setExporting(false);
+    }
+  }, [selected, exportTarget, exportValue, privateRepo]);
+
+  const refreshHubTask = useCallback(async (taskId: string) => {
+    try {
+      setHubTask(await api.get<HubTask>(`/hub/tasks/${encodeURIComponent(taskId)}`));
+    } catch (caught) {
+      setExportError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hubTask || hubTask.state !== "uploading") return;
+    const timer = window.setInterval(() => void refreshHubTask(hubTask.task_id), 2000);
+    return () => window.clearInterval(timer);
+  }, [hubTask?.task_id, hubTask?.state, refreshHubTask]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -406,28 +572,25 @@ export default function Datasets() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>导入 v3 数据集</DialogTitle>
-            <DialogDescription>{API_PENDING_TEXT}</DialogDescription>
+            <DialogDescription>{V3_ONLY_TEXT} 阶段 1 仅支持本地 v3 目录。</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs text-muted">
-              来源类型
-              <select value={sourceType} onChange={(event) => setSourceType(event.target.value)} className={selectClass}>
-                <option value="local_path">本地 v3 目录</option>
-                <option value="hub_repo">HF Hub repo_id</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">
-              来源
+              本地 v3 目录（含 meta/info.json）
               <Input value={sourceValue} onChange={(event) => setSourceValue(event.target.value)} placeholder="/thinker_il/dataset/..." />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
-              目标 repo_id
-              <Input value={targetRepo} onChange={(event) => setTargetRepo(event.target.value)} placeholder="tienkung_dex_sim_pick_apple" />
+              登记名 repo_id（留空取目录末级）
+              <Input value={repoId} onChange={(event) => setRepoId(event.target.value)} placeholder="tienkung_dex_sim_pick_apple" />
             </label>
+            {importError && <p className="break-all text-xs text-red-300">{importError}</p>}
+            {importDone && <p className="text-xs text-emerald-300">{importDone}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>关闭</Button>
-            <Button disabled title={API_PENDING_TEXT}>提交导入</Button>
+            <Button onClick={() => void submitImport()} disabled={importing || !sourceValue.trim()}>
+              {importing ? "导入中…" : "提交导入"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
