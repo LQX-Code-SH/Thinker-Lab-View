@@ -8,9 +8,11 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable
 from uuid import uuid4
 
+from fastapi import HTTPException
+
 from thinker_view.backend.config import settings
 from thinker_view.backend.schemas import DeployRequest, RuntimeStatus
-from thinker_view.backend.services.profile_service import DEFAULT_DEX_PROFILE, profile_service
+from thinker_view.backend.services.profile_service import profile_service
 
 Publisher = Callable[[str, dict[str, Any]], Awaitable[None]]
 
@@ -26,9 +28,11 @@ class InferenceService:
         self._publisher = publisher
 
     async def start(self, request: DeployRequest) -> RuntimeStatus:
+        profile = profile_service.get(request.robot_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail=f"robot_id '{request.robot_id}' 不存在")
         runtime_id = uuid4().hex[:10]
         script = "rme_rollout.sh" if request.mode == "rollout" else "rme_inference_server.sh"
-        profile = profile_service.get(request.robot_id) or DEFAULT_DEX_PROFILE
         argv = [
             "bash",
             f"/thinker_il/scripts/deploy/common/{script}",
