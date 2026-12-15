@@ -62,6 +62,21 @@ class Settings(BaseSettings):
         return Path(__file__).parent / "robot" / "profiles"
 
     @property
+    def dimension_profiles_dir(self) -> Path:
+        """R-003 维度模板目录（契约 §2.2，不复用机器人 profile_dir）。
+
+        容器部署走 config_dir；宿主机直跑（lifespan 会把 /thinker_il/config 建成空目录）
+        时回退到 data_dir 同级的 config，保证前端/测试本机联调能读到真实模板。
+        """
+        primary = self.config_dir / "dimension_profiles"
+        if any(primary.glob("*.json")):
+            return primary
+        fallback = self.data_dir.parent / "config" / "dimension_profiles"
+        if any(fallback.glob("*.json")):
+            return fallback
+        return primary
+
+    @property
     def rme_enabled(self) -> bool:
         return self.robot_transport.lower() == "rme"
 

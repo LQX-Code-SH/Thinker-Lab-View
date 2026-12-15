@@ -175,7 +175,7 @@ class JobMetrics(BaseModel):
     grad_norm: float | None = None
 
 
-TaskKind = Literal["train", "collect", "convert", "eval"]
+TaskKind = Literal["train", "collect", "convert", "eval", "edit", "export"]
 TaskState = Literal["queued", "running", "succeeded", "failed", "stopped"]
 
 
@@ -343,3 +343,39 @@ class HubTask(BaseModel):
     state: Literal["uploading", "done", "failed"]
     progress: float
     error: str | None = None
+
+
+# ---------------------------------------------------------------- R-003（契约 v1.0）
+class ImportRequest(BaseModel):
+    """契约 §3：只接受 v3 目录；HDF5 一律 422 指向接入层。"""
+
+    source: str  # local_path | hub_repo | upload（阶段 1 仅 local_path）
+    path: str | None = None  # source=local_path：v3 数据集目录
+    repo_id: str | None = None  # 登记名，缺省取 path 末级目录名
+    hub_repo: str | None = None  # 阶段 1 不支持
+
+
+class ExportRequest(BaseModel):
+    """契约 §5：target 枚举 + 独立地址字段；始终 v3。"""
+
+    target: str  # local_path | hub_repo
+    format: str = "v3"  # 非 v3 → 422
+    path: str | None = None  # target=local_path：目标目录
+    repo_id: str | None = None  # target=hub_repo：HF repo_id
+    private: bool = False
+
+
+class ExportInfo(BaseModel):
+    """契约 §5：本地导出回执（字段有源：入参与源 info.json）。"""
+
+    name: str
+    target_path: str
+    format: Literal["v3"] = "v3"
+    codebase_version: str
+
+
+class EditRequest(BaseModel):
+    """契约 §4：op 分发；slice_features 的 params 见契约 §4.2。"""
+
+    op: str  # 6 种 op，阶段 2 的 5 种返回 422
+    params: dict[str, Any] = Field(default_factory=dict)

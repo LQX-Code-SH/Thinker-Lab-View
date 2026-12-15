@@ -48,6 +48,10 @@ class DatasetService:
             joint_names=[str(name) for name in features.get("observation.state", {}).get("names") or []],
         )
 
+    def invalidate(self) -> None:
+        """导入/编辑产物落盘后清 info 缓存，使 GET /datasets 可见（R-003）。"""
+        self.info.cache_clear()
+
     def list(self) -> list[DatasetInfo]:
         if not self._root.exists():
             return []
