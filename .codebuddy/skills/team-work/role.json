@@ -1,0 +1,4 @@
+{
+  "role": "前端开发",
+  "_comment": "本机默认岗位；用户/上下文显式声明岗位时以其为准，也可用 TEAM_ROLE 或 inbox.py --role 覆盖。此文件在 .codebuddy 下，不入库。"
+}

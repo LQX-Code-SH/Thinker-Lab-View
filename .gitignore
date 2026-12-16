@@ -84,7 +84,6 @@ thinker_sim/teleoperation/control/walker/camera_*.png
 .claude/plans/
 thinker_il/output/
 thinker_il/scripts/deploy/output/*
-.codebuddy/*
 thinker_il/scripts/eval/output/*
 certs/
 docs/*
